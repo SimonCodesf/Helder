@@ -29,6 +29,11 @@ import {
   lastActive,
 } from "../src/curriculum.js";
 import { courseStructure, groupStrip } from "../src/curriculum-ui.js";
+import {
+  persistSession,
+  restoreSession,
+  shouldLogRound,
+} from "../src/session-store.js";
 import { prepareStep, evidenceState } from "../src/learning.js";
 import { createSession } from "../src/study.js";
 import {
@@ -785,4 +790,39 @@ test("reviewForecast counts active unique notes for today, tomorrow and 7 days",
       .length,
     1,
   );
+});
+
+test("session-store persists cleanly without undo blobs, filters deleted cards, and decides round logging", () => {
+  const s = fixture(),
+    cardId = s.cards[0].id;
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => mem.get(k) ?? null,
+    setItem: (k, v) => mem.set(k, v),
+    removeItem: (k) => mem.delete(k),
+  };
+
+  const sess = {
+    mode: "learn",
+    scope: { type: "all" },
+    queue: [cardId, "deleted-card"],
+    completed: [],
+    lastUndo: { huge: "snapshot" },
+    flashUndo: { huge: "snapshot" },
+  };
+  persistSession(sess, mockStorage);
+  const restored = restoreSession(s, mockStorage);
+  assert.deepEqual(restored.queue, [cardId]);
+  assert.equal(restored.lastUndo, null);
+  assert.equal(restored.flashUndo, null);
+  assert.equal(shouldLogRound(restored), false);
+
+  restored.queue = [];
+  restored.completed = [{ cardId, rating: 3 }];
+  assert.equal(shouldLogRound(restored), true);
+  restored.roundLogged = true;
+  assert.equal(shouldLogRound(restored), false);
+
+  persistSession(null, mockStorage);
+  assert.equal(restoreSession(s, mockStorage), null);
 });
