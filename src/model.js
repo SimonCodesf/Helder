@@ -1,12 +1,12 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.61";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.62";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.61";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.61";
-import { exploredCardIds } from "./learning.js?v=3.1.61";
+} from "./scheduler.js?v=3.1.62";
+import { validateNote, clozeMatches } from "./parser.js?v=3.1.62";
+import { exploredCardIds } from "./learning.js?v=3.1.62";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,
@@ -347,6 +347,25 @@ export function lastRatingsByCard(state) {
     if (!prev || r.time >= prev.time) last.set(r.cardId, r);
   }
   return last;
+}
+// Quiet forecast of active due reviews for today, tomorrow, and the next 7 days.
+// Counts unique notes (same rule as stats()) and excludes archived/suspended cards.
+export function reviewForecast(state, now = Date.now()) {
+  const todayEnd = nextMidnight(now);
+  const tomorrowEnd = nextMidnight(todayEnd + 3600000);
+  const weekEnd = nextMidnight(now + 6 * 86400000);
+  const today = new Set(),
+    tomorrow = new Set(),
+    week = new Set();
+  for (const c of scopeCards(state, { type: "all" })) {
+    if (c.suspended || c.schedule.state === State.New) continue;
+    const due = c.schedule.due;
+    if (due <= now) today.add(c.noteId);
+    else if (due < todayEnd) today.add(c.noteId);
+    else if (due < tomorrowEnd) tomorrow.add(c.noteId);
+    if (due < weekEnd) week.add(c.noteId);
+  }
+  return { today: today.size, tomorrow: tomorrow.size, week: week.size };
 }
 export function scopeNotes(state, scope = { type: "all" }) {
   let notes = state.notes;

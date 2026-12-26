@@ -1,8 +1,8 @@
-import { escapeHTML as e } from "./utils.js?v=3.1.61";
-import { markdown } from "./markdown.js?v=3.1.61";
-import { icon } from "./icons.js?v=3.1.61";
-import { facet } from "./curriculum.js?v=3.1.61";
-import { faces } from "./model.js?v=3.1.61";
+import { escapeHTML as e } from "./utils.js?v=3.1.62";
+import { markdown } from "./markdown.js?v=3.1.62";
+import { icon } from "./icons.js?v=3.1.62";
+import { facet } from "./curriculum.js?v=3.1.62";
+import { faces } from "./model.js?v=3.1.62";
 
 export function explorationScreen(state, session, { button, scopeTitle }) {
   const warm = session.exploration,

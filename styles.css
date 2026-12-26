@@ -3,28 +3,35 @@
    See docs/ONTWERP.md for layout decisions and extension points. */
 :root {
   color-scheme: light dark;
+  /* Monochrome chrome: all UI surfaces, text, links and buttons stay neutral. */
   --canvas: #f9f8f7;
   --surface: #ffffff;
   --surface-2: #f0efed;
-  --hover: #eeece9;
-  --text: #2c2c2b;
-  --muted: #686660;
-  --border: #e2e1dd;
-  --control: #928d85;
-  --blue: #1668bd;
-  --blue-bright: #2783de;
-  --blue-soft: #e9f2fc;
-  --blue-border: #c7dcf2;
-  --on-blue: #ffffff;
-  --green: #28734b;
-  --green-soft: #e8f1ec;
-  --green-border: #bcd8c6;
-  --orange: #925219;
-  --orange-soft: #fbebde;
-  --orange-border: #e8cba4;
-  --red: #b43b30;
-  --red-soft: #fce9e7;
-  --red-border: #eec0b9;
+  --hover: #e8e6e2;
+  --text: #1f1f1e;
+  --muted: #66645e;
+  --border: #dfdeda;
+  --control: #8e8980;
+  /* The only 4 semantic colors in the app: FSRS knowledge ratings. */
+  --rate-again: #d9383a;
+  --rate-hard: #d46a14;
+  --rate-good: #2574cc;
+  --rate-easy: #268c58;
+  /* Neutral aliases so existing components stay calm and monochrome. */
+  --blue: var(--text);
+  --blue-bright: var(--text);
+  --blue-soft: var(--surface-2);
+  --blue-border: var(--border);
+  --on-blue: var(--surface);
+  --green: var(--text);
+  --green-soft: var(--surface-2);
+  --green-border: var(--border);
+  --orange: var(--text);
+  --orange-soft: var(--surface-2);
+  --orange-border: var(--border);
+  --red: var(--rate-again);
+  --red-soft: color-mix(in srgb, var(--rate-again) 10%, var(--surface));
+  --red-border: color-mix(in srgb, var(--rate-again) 32%, var(--border));
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 32px rgba(0, 0, 0, 0.08);
   --radius: 12px;
   --sidebar: 244px;
@@ -39,55 +46,35 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --canvas: #191919;
-    --surface: #202020;
-    --surface-2: #2c2c2b;
-    --hover: #383836;
-    --text: #f7f7f5;
-    --muted: #bab8b3;
-    --border: #41413f;
-    --control: #96968e;
-    --blue: #90c3f6;
-    --blue-bright: #5e9fe8;
-    --blue-soft: #202e40;
-    --blue-border: #3e5e82;
-    --on-blue: #17202c;
-    --green: #99d3b0;
-    --green-soft: #20332a;
-    --green-border: #35604a;
-    --orange: #efbb8a;
-    --orange-soft: #3a2b20;
-    --orange-border: #6b4c30;
-    --red: #ffaba2;
-    --red-soft: #3b2523;
-    --red-border: #6e3f39;
+    --canvas: #161615;
+    --surface: #1f1f1e;
+    --surface-2: #2b2b29;
+    --hover: #363634;
+    --text: #f5f5f2;
+    --muted: #b5b2ab;
+    --border: #3e3e3b;
+    --control: #8d8a82;
+    --rate-again: #ff8b85;
+    --rate-hard: #f5a65b;
+    --rate-good: #7ab8f5;
+    --rate-easy: #6fd39e;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 32px rgba(0, 0, 0, 0.3);
   }
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #191919;
-  --surface: #202020;
-  --surface-2: #2c2c2b;
-  --hover: #383836;
-  --text: #f7f7f5;
-  --muted: #bab8b3;
-  --border: #41413f;
-  --control: #96968e;
-  --blue: #90c3f6;
-  --blue-bright: #5e9fe8;
-  --blue-soft: #202e40;
-  --blue-border: #3e5e82;
-  --on-blue: #17202c;
-  --green: #99d3b0;
-  --green-soft: #20332a;
-  --green-border: #35604a;
-  --orange: #efbb8a;
-  --orange-soft: #3a2b20;
-  --orange-border: #6b4c30;
-  --red: #ffaba2;
-  --red-soft: #3b2523;
-  --red-border: #6e3f39;
+  --canvas: #161615;
+  --surface: #1f1f1e;
+  --surface-2: #2b2b29;
+  --hover: #363634;
+  --text: #f5f5f2;
+  --muted: #b5b2ab;
+  --border: #3e3e3b;
+  --control: #8d8a82;
+  --rate-again: #ff8b85;
+  --rate-hard: #f5a65b;
+  --rate-good: #7ab8f5;
+  --rate-easy: #6fd39e;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 32px rgba(0, 0, 0, 0.3);
 }
 :root[data-theme="light"] {
@@ -1217,18 +1204,19 @@ svg {
   font-weight: 650;
 }
 .tally-again {
-  color: var(--red);
+  color: var(--rate-again);
   font-weight: 650;
-}.tally-hard {
-  color: var(--orange);
+}
+.tally-hard {
+  color: var(--rate-hard);
   font-weight: 650;
 }
 .tally-good {
-  color: var(--blue);
+  color: var(--rate-good);
   font-weight: 650;
 }
 .tally-easy {
-  color: var(--green);
+  color: var(--rate-easy);
   font-weight: 650;
 }
 .study-card {
@@ -1516,27 +1504,27 @@ svg {
   color: var(--muted);
 }
 .grade.again {
-  color: var(--red);
-  background: var(--red-soft);
-  border-color: var(--red-border);
+  color: var(--rate-again);
+  background: color-mix(in srgb, var(--rate-again) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--rate-again) 34%, var(--border));
 }
 .grade.hard {
-  color: var(--orange);
-  background: var(--orange-soft);
-  border-color: var(--orange-border);
+  color: var(--rate-hard);
+  background: color-mix(in srgb, var(--rate-hard) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--rate-hard) 34%, var(--border));
 }
 .grade.good {
-  color: var(--blue);
-  background: var(--blue-soft);
-  border-color: var(--blue-border);
+  color: var(--rate-good);
+  background: color-mix(in srgb, var(--rate-good) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--rate-good) 34%, var(--border));
 }
 .grade.good span {
-  color: var(--blue);
+  color: var(--rate-good);
 }
 .grade.easy {
-  color: var(--green);
-  background: var(--green-soft);
-  border-color: var(--green-border);
+  color: var(--rate-easy);
+  background: color-mix(in srgb, var(--rate-easy) 10%, var(--surface));
+  border-color: color-mix(in srgb, var(--rate-easy) 34%, var(--border));
 }
 .grade:disabled {
   opacity: 0.4;
@@ -1728,6 +1716,7 @@ textarea {
   min-height: 240px;
 }
 .modal {
+  overscroll-behavior: contain;
   padding: 0;
   width: min(760px, calc(100% - 48px));
   max-height: calc(100dvh - 64px);
@@ -2115,7 +2104,9 @@ textarea {
     justify-content: space-between;
     gap: 12px;
     min-height: calc(64px + env(safe-area-inset-top, 0px));
-    padding: calc(8px + env(safe-area-inset-top, 0px)) 20px 8px;
+    padding: calc(8px + env(safe-area-inset-top, 0px))
+      max(16px, env(safe-area-inset-right, 0px)) 8px
+      max(16px, env(safe-area-inset-left, 0px));
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     position: sticky;
@@ -2146,7 +2137,9 @@ textarea {
     inset: auto 0 0;
     z-index: 40;
     min-height: var(--bottom-nav-height);
-    padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+    padding: 6px max(12px, env(safe-area-inset-right, 0px))
+      calc(6px + env(safe-area-inset-bottom, 0px))
+      max(12px, env(safe-area-inset-left, 0px));
     border-top: 1px solid var(--border);
     background: var(--surface);
   }
@@ -2334,7 +2327,7 @@ textarea {
   }
 }
 /* Phone: compact overview, generous reading area, controls within thumb reach. */
-@media (max-width: 580px) {
+@media (max-width: 600px) {
   h1 {
     font-size: 32px;
     letter-spacing: -0.85px;
@@ -2343,7 +2336,9 @@ textarea {
     font-size: 23px;
   }
   .main {
-    padding: 24px 20px calc(var(--bottom-nav-height) + 28px);
+    padding: 20px max(16px, env(safe-area-inset-right, 0px))
+      calc(var(--bottom-nav-height) + 28px)
+      max(16px, env(safe-area-inset-left, 0px));
   }
   .page-head {
     flex-wrap: wrap;
@@ -2692,6 +2687,7 @@ textarea {
     align-items: stretch;
   }
   .modal {
+  overscroll-behavior: contain;
     width: 100%;
     max-width: 100%;
     max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 24px);

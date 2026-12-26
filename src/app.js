@@ -11,9 +11,9 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.61";
-import { icon } from "./icons.js?v=3.1.61";
-import { markdown } from "./markdown.js?v=3.1.61";
+} from "./utils.js?v=3.1.62";
+import { icon } from "./icons.js?v=3.1.62";
+import { markdown } from "./markdown.js?v=3.1.62";
 import {
   parseImport,
   splitTags,
@@ -21,7 +21,7 @@ import {
   toMarkdown,
   toTSV,
   noteImportKey,
-} from "./parser.js?v=3.1.61";
+} from "./parser.js?v=3.1.62";
 import {
   emptyCollection,
   validateCollection,
@@ -37,7 +37,9 @@ import {
   setChapterArchived,
   setAllChaptersArchived,
   isChapterArchived,
+  noteChapterKey,
   lastRatingsByCard,
+  reviewForecast,
   scopeNotes,
   scopeCards,
   stats,
@@ -49,21 +51,21 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.61";
+} from "./model.js?v=3.1.62";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.61";
-import { previewRatings, scheduleRating, State } from "./scheduler.js?v=3.1.61";
+} from "./storage.js?v=3.1.62";
+import { previewRatings, scheduleRating, State } from "./scheduler.js?v=3.1.62";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.61";
-import { guideView } from "./guide.js?v=3.1.61";
+} from "./study.js?v=3.1.62";
+import { guideView } from "./guide.js?v=3.1.62";
 import {
   prepareStep,
   startExploration,
@@ -75,7 +77,7 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.61";
+} from "./learning.js?v=3.1.62";
 import {
   facet,
   structureFor,
@@ -88,20 +90,20 @@ import {
   resumeLevel,
   resumeChapter,
   lastActive,
-} from "./curriculum.js?v=3.1.61";
+} from "./curriculum.js?v=3.1.62";
 import {
   progressStrip,
   courseStructure,
   folderTile,
   groupStrip,
-} from "./curriculum-ui.js?v=3.1.61";
-import { studyScreen } from "./study-ui.js?v=3.1.61";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.61";
-import { emailView } from "./email-ui.js?v=3.1.61";
-import { setupSwipe } from "./swipe.js?v=3.1.61";
-import { CloudConnection } from "./cloud.js?v=3.1.61";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.61";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.61";
+} from "./curriculum-ui.js?v=3.1.62";
+import { studyScreen } from "./study-ui.js?v=3.1.62";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.62";
+import { emailView } from "./email-ui.js?v=3.1.62";
+import { setupSwipe } from "./swipe.js?v=3.1.62";
+import { CloudConnection } from "./cloud.js?v=3.1.62";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.62";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.62";
 import {
   setupInterface,
   syncInterface,
@@ -110,13 +112,14 @@ import {
   offlineUpdateReady,
   offlineAvailable,
   statusButton,
-} from "./interface.js?v=3.1.61";
+} from "./interface.js?v=3.1.62";
 
 let cloud;
 let state,
   session = null,
   draft = null,
   lastArchiveUndo = null,
+  preserveFilterOnce = false,
   writeChain = Promise.resolve(),
   installPrompt = null,
   toastTimer,
@@ -281,10 +284,50 @@ function vakRow(row, ratings = null) {
     scopeNotes(state, { ...row.scope, includeArchived: true }).length > 0;
   return `<article class="vak-card"><div class="vak-info"><h3><a href="${row.href}">${e(row.title)}</a></h3>${strip || `<p>${archivedOnly ? "Alle hoofdstukken gearchiveerd" : "Nog geen kaarten"}</p>`}</div><a class="icon-button" href="${row.href}" aria-label="${e(row.title)} openen">${icon("chevron")}</a></article>`;
 }
+const SESSION_KEY = "helder-active-session";
+function persistSession() {
+  try {
+    if (!session) {
+      sessionStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    const copy = { ...session, lastUndo: null, flashUndo: null };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(copy));
+  } catch {}
+}
+function restoreSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const saved = JSON.parse(raw);
+    if (
+      !saved ||
+      !Array.isArray(saved.queue) ||
+      !saved.scope ||
+      !["learn", "flash", "explore"].includes(saved.mode)
+    )
+      return null;
+    const cardIds = new Set(state.cards.map((c) => c.id));
+    saved.queue = saved.queue.filter((id) => cardIds.has(id));
+    if (saved.exploration?.ids) {
+      saved.exploration.ids = saved.exploration.ids.filter((id) =>
+        cardIds.has(id),
+      );
+      if (!saved.exploration.ids.length) delete saved.exploration;
+    }
+    if (saved.application && !cardIds.has(saved.application.cardId))
+      delete saved.application;
+    if (!saved.queue.length && !saved.completed?.length) return null;
+    return saved;
+  } catch {
+    return null;
+  }
+}
 function chapterRow(set, chapter, scope, last, ratings = null) {
   const label = chapterLabel(set, chapter === "__none" ? "" : chapter),
-    due = stats(state, scope).due;
-  return `<article class="vak-card"><div class="vak-info"><h3><a href="${routeURL("set", set.id)}">${e(label)}</a>${due ? `<span class="due-badge" title="${due} te herhalen">${icon("refresh")}<b>${due}</b></span>` : ""}</h3><p>${e(set.title)}${last ? " · laatst geoefend" : ""}</p>${groupStrip(state, scope, ratings)}</div>${button("Leren", "start-learn", "primary", actionScope(scope) + ` aria-label="${e(label)} leren"`, "play")}</article>`;
+    due = stats(state, scope).due,
+    levelNote = scope.level ? ` · N${scope.level}` : "";
+  return `<article class="vak-card"><div class="vak-info"><h3><button type="button" class="chapter-link" data-action="open-chapter" data-id="${e(set.id)}" data-level="${e(scope.level ?? "")}" data-chapter="${e(chapter)}">${e(label)}</button>${due ? `<span class="due-badge" title="${due} te herhalen">${icon("refresh")}<b>${due}</b></span>` : ""}</h3><p>${e(set.title)}${e(levelNote)}${last ? " · laatst geoefend" : ""}</p>${groupStrip(state, scope, ratings)}</div>${button("Leren", "start-learn", "primary", actionScope(scope) + ` aria-label="${e(label)} leren"`, "play")}</article>`;
 }
 function habitCard() {
   const grid = dailyGrid(state),
@@ -292,13 +335,14 @@ function habitCard() {
     met = week.filter((w) => w.done).length,
     streak = streakDays(state.rounds),
     goal = state.settings.dailyGoal ?? 1,
-    today = (roundsByDay(state.rounds).get(localDay()) ?? 0) >= goal;
+    today = (roundsByDay(state.rounds).get(localDay()) ?? 0) >= goal,
+    forecast = reviewForecast(state);
   return `<section class="habit-card" aria-label="Je weekritme"><div class="habit-grid"><div class="habit-row habit-head"><span></span>${grid.columns.map((c) => `<span title="${c.day}">${c.initial}</span>`).join("")}</div>${grid.rows
     .map((r) => {
       const href = r.key === "all" ? "#/library" : routeURL("set", r.key);
       return `<div class="habit-row"><a class="habit-name" href="${href}" title="${e(r.title)}">${e(r.title)}</a>${r.cells.map((done, i) => `<span class="week-dot${done ? " done" : ""}${grid.columns[i].today ? " today" : ""}" title="${r.title} · ${grid.columns[i].day}"></span>`).join("")}</div>`;
     })
-    .join("")}</div><p>${met} van 7 dagen${streak ? ` · ${streak} ${streak === 1 ? "dag" : "dagen"} op rij` : ""} · ${today ? "Doel gehaald ✓" : `Nog ${goal} ${goal === 1 ? "ronde" : "rondes"} voor je doel`}</p></section>`;
+    .join("")}</div><p>${met} van 7 dagen${streak ? ` · ${streak} ${streak === 1 ? "dag" : "dagen"} op rij` : ""} · ${today ? "Doel gehaald ✓" : `Nog ${goal} ${goal === 1 ? "ronde" : "rondes"} voor je doel`}</p><div class="today-forecast"><span><strong>${forecast.today}</strong> vandaag</span><span><strong>${forecast.tomorrow}</strong> morgen</span><span><strong>${forecast.week}</strong> komende 7 dagen</span></div></section>`;
 }
 function todayView() {
   const rows = [
@@ -328,24 +372,30 @@ function todayView() {
   const openChapters = [];
   for (const set of state.sets) {
     const base = { type: "set", id: set.id },
-      names = [...structureFor(state, base).chapters];
-    if (
-      scopeNotes(state, base).some(
-        (n) => !n.tags.some((t) => t.startsWith("hoofdstuk::")),
+      levels = structureFor(state, base).levels;
+    const levelScopes = levels.length
+      ? levels.map((level) => ({ ...base, level }))
+      : [base];
+    for (const ls of levelScopes) {
+      const names = [...structureFor(state, ls).chapters];
+      if (
+        scopeNotes(state, ls).some(
+          (n) => !n.tags.some((t) => t.startsWith("hoofdstuk::")),
+        )
       )
-    )
-      names.push("__none");
-    for (const chapter of names) {
-      const scope = { ...base, chapter },
-        st = stats(state, scope);
-      if (st.due + st.learning > 0)
-        openChapters.push({
-          set,
-          chapter,
-          scope,
-          stats: st,
-          active: lastActive(state, scope),
-        });
+        names.push("__none");
+      for (const chapter of names) {
+        const scope = { ...ls, chapter },
+          st = stats(state, scope);
+        if (st.due + st.learning > 0)
+          openChapters.push({
+            set,
+            chapter,
+            scope,
+            stats: st,
+            active: lastActive(state, scope),
+          });
+      }
     }
   }
   openChapters.sort(
@@ -412,9 +462,33 @@ function libraryView(r) {
       archivedSets.push(s);
     else activeSets.push(s);
   }
+  const query = ui.query.trim();
+  const matchingNotes = query
+    ? scopeNotes(state, {
+        ...(inFolder ? { type: "folder", id: r.id } : { type: "all" }),
+        includeArchived: true,
+        query,
+      })
+    : [];
+  const setById = query ? new Map(state.sets.map((s) => [s.id, s])) : null;
+  const shownNotes = matchingNotes.slice(0, 30);
+  const noteResultsHTML = shownNotes.length
+    ? `<div class="section-head"><h2>Gevonden kaarten</h2><span class="small muted">${matchingNotes.length}${matchingNotes.length > shownNotes.length ? ` (eerste ${shownNotes.length} getoond)` : ""}</span></div><div class="global-search-list">${shownNotes
+        .map((n) => {
+          const set = setById.get(n.setId),
+            ch = noteChapterKey(n),
+            lvl = facet(n, "niveau"),
+            archived = isChapterArchived(set, ch),
+            chLabel = chapterLabel(set, ch === "__none" ? "" : ch);
+          return `<button type="button" class="global-search-row" data-action="open-chapter" data-id="${e(n.setId)}" data-level="${e(lvl)}" data-chapter="${e(ch)}"><div class="global-search-main"><strong>${e(stripImages(n.front))}</strong><span class="global-search-preview">${e(stripImages(n.back || "Invulkaart").slice(0, 120))}</span><span class="global-search-meta"><span>${e(set?.title ?? "")} · ${e(chLabel)}</span>${archived ? '<span class="pill pill-archived">Gearchiveerd</span>' : ""}</span></div>${icon("chevron")}</button>`;
+        })
+        .join("")}</div>`
+    : "";
   const hasSets = activeSets.length || archivedSets.length;
-  const openArchived = !activeSets.length && archivedSets.length > 0;
-  return `<div class="page"><header class="page-head"><div>${inFolder ? `<div class="breadcrumb"><a href="#/library">Bibliotheek</a><span>/</span><span>${e(folderPath(state, folder.id).replaceAll("::", " / "))}</span></div>` : ""}<h1>${e(folder?.name ?? "Bibliotheek")}</h1><p>${subtitle}</p></div><div class="head-actions">${inFolder ? button("Map beheren", "edit-folder", "", `data-id="${e(folder.id)}"`, "folder") : button("Nieuwe map", "new-folder", "", "", "folder")}${button("Nieuwe set", "new-set", "primary", inFolder ? `data-folder="${e(folder.id)}"` : "", "plus")}</div></header>${inFolder ? `<div class="actions">${button("Leren", "start-learn", "soft", actionScope({ type: "folder", id: r.id }), "arrow")}${button("Flashcards", "start-flash", "", actionScope({ type: "folder", id: r.id }), "stack")}</div>` : ""}<div class="toolbar"><label class="search-field">${icon("search")}<input id="live-query" type="search" data-live-search="sets" placeholder="Zoek een set…" aria-label="Sets zoeken" value="${e(ui.query)}"></label></div>${children.length ? `<div class="subject-grid">${children.map((f) => folderTile(state, f)).join("")}</div>` : ""}${hasSets ? `${activeSets.length ? `${children.length ? `<div class="section-head"><h2>${inFolder ? "Sets in deze map" : "Alle sets"}</h2></div>` : ""}<div class="set-grid">${activeSets.map(setTile).join("")}</div>` : ""}${archivedSets.length ? `<details class="archived-section archived-sets-section"${openArchived ? " open" : ""}><summary>${icon("archive")}<span>Gearchiveerde sets</span><span class="archived-count">${archivedSets.length}</span>${icon("down")}</summary><p class="small muted archived-note">Alle hoofdstukken in deze sets zijn gearchiveerd. Al je kaarten en voortgang blijven bewaard.</p><div class="set-grid archived-sets-grid">${archivedSets.map(setTile).join("")}</div></details>` : ""}` : emptyHTML(ui.query ? "Geen sets gevonden." : "Nog geen sets.", ui.query ? "Pas je zoekopdracht aan." : "Maak je eerste set.", "Nieuwe set", "new-set")}</div>`;
+  const openArchived =
+    (!activeSets.length && archivedSets.length > 0) ||
+    Boolean(query && archivedSets.length > 0);
+  return `<div class="page"><header class="page-head"><div>${inFolder ? `<div class="breadcrumb"><a href="#/library">Bibliotheek</a><span>/</span><span>${e(folderPath(state, folder.id).replaceAll("::", " / "))}</span></div>` : ""}<h1>${e(folder?.name ?? "Bibliotheek")}</h1><p>${subtitle}</p></div><div class="head-actions">${inFolder ? button("Map beheren", "edit-folder", "", `data-id="${e(folder.id)}"`, "folder") : button("Nieuwe map", "new-folder", "", "", "folder")}${button("Nieuwe set", "new-set", "primary", inFolder ? `data-folder="${e(folder.id)}"` : "", "plus")}</div></header>${inFolder ? `<div class="actions">${button("Leren", "start-learn", "soft", actionScope({ type: "folder", id: r.id }), "arrow")}${button("Flashcards", "start-flash", "", actionScope({ type: "folder", id: r.id }), "stack")}</div>` : ""}<div class="toolbar"><label class="search-field">${icon("search")}<input id="live-query" type="search" data-live-search="sets" placeholder="Zoek een set of kaart…" aria-label="Sets en kaarten zoeken" value="${e(ui.query)}"></label></div>${children.length && !query ? `<div class="subject-grid">${children.map((f) => folderTile(state, f)).join("")}</div>` : ""}${noteResultsHTML}${hasSets ? `${activeSets.length ? `${children.length || noteResultsHTML ? `<div class="section-head"><h2>${inFolder ? "Sets in deze map" : "Sets"}</h2></div>` : ""}<div class="set-grid">${activeSets.map(setTile).join("")}</div>` : ""}${archivedSets.length ? `<details class="archived-section archived-sets-section"${openArchived ? " open" : ""}><summary>${icon("archive")}<span>Gearchiveerde sets</span><span class="archived-count">${archivedSets.length}</span>${icon("down")}</summary><p class="small muted archived-note">Alle hoofdstukken in deze sets zijn gearchiveerd. Al je kaarten en voortgang blijven bewaard.</p><div class="set-grid archived-sets-grid">${archivedSets.map(setTile).join("")}</div></details>` : ""}` : noteResultsHTML ? "" : emptyHTML(ui.query ? "Geen sets of kaarten gevonden." : "Nog geen sets.", ui.query ? "Pas je zoekopdracht aan." : "Maak je eerste set.", "Nieuwe set", "new-set")}</div>`;
 }
 function tagOptions(notes) {
   return (
@@ -555,7 +629,7 @@ function settingsView() {
     )
     .join(
       "",
-    )}</select><span class="help">Hoger = vaker oefenen. Maximaal 3 maanden tussen herhalingen.</span></div><div class="check-field"><input type="checkbox" id="scaffold" name="scaffold" ${s.scaffold ? "checked" : ""}><label for="scaffold">Nieuwe stof eerst verkennen<div class="help">Daarna verdwijnen opties en uitleg.</div></label></div><div class="field"><label for="explore-size">Kaarten per verkenningsgroep</label><select id="explore-size" name="exploreSize">${[1, 3, 5].map((n) => `<option value="${n}" ${s.exploreSize === n ? "selected" : ""}>${n} ${n === 1 ? "kaart" : "kaarten"}</option>`).join("")}</select></div><div class="check-field"><input type="checkbox" id="application" name="application" ${s.application ? "checked" : ""}><label for="application">Toepassingen aanbieden<div class="help">Alleen als een kaart een eigen scenario heeft.</div></label></div><div class="check-field"><input type="checkbox" id="mix" name="mix" ${s.mix ? "checked" : ""}><label for="mix">Herhalingen door elkaar<div class="help">Nieuwe kaarten blijven per set op niveau.</div></label></div><div class="field"><label for="daily-goal">Rondes per dag</label><input type="number" id="daily-goal" name="dailyGoal" min="1" max="10" step="1" value="${s.dailyGoal ?? 1}" required></div><div class="check-field"><input type="checkbox" id="flash-shuffle" name="flashShuffle" ${s.flashShuffle !== false ? "checked" : ""}><label for="flash-shuffle">Flashcards husselen<div class="help">Uit = vaste volgorde.</div></label></div></section><section class="setting-section"><h2>Weergave</h2><div class="field"><label for="theme">Thema</label><select id="theme" name="theme"><option value="system" ${s.theme === "system" ? "selected" : ""}>Volg mijn apparaat</option><option value="light" ${s.theme === "light" ? "selected" : ""}>Licht</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Donker</option></select></div>${button("Opslaan", "submit-settings", "primary")}</section></form><section class="setting-section"><h2>Apparaten</h2><div id="cloud-panel">${cloudPanel(cloud, button)}</div></section><section class="setting-section"><h2>Gegevens</h2><p>Alles staat lokaal. Sync en back-ups zijn optioneel.</p><div class="actions">${button("Volledige back-up", "backup", "primary", "", "download")}${button("Back-up herstellen", "restore", "", "", "upload")}${button("Opslag beschermen", "persist", "", "", "lock")}</div><p class="backup-note">Laatste export: ${state.lastBackup ? e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.lastBackup))) : "nog geen back-up gemaakt"}.</p></section><section class="setting-section"><h2>App</h2><p>Installeer Helder op je beginscherm om offline te werken.</p><div class="actions">${installPrompt ? button("App installeren", "install", "soft", "", "download") : ""}<a class="btn" href="#/guide">${icon("help")} Uitleg</a></div><p class="backup-note">Helder 3.1.61 · ts-fsrs 5.4.2</p></section></div>`;
+    )}</select><span class="help">Hoger = vaker oefenen. Maximaal 3 maanden tussen herhalingen.</span></div><div class="check-field"><input type="checkbox" id="scaffold" name="scaffold" ${s.scaffold ? "checked" : ""}><label for="scaffold">Nieuwe stof eerst verkennen<div class="help">Daarna verdwijnen opties en uitleg.</div></label></div><div class="field"><label for="explore-size">Kaarten per verkenningsgroep</label><select id="explore-size" name="exploreSize">${[1, 3, 5].map((n) => `<option value="${n}" ${s.exploreSize === n ? "selected" : ""}>${n} ${n === 1 ? "kaart" : "kaarten"}</option>`).join("")}</select></div><div class="check-field"><input type="checkbox" id="application" name="application" ${s.application ? "checked" : ""}><label for="application">Toepassingen aanbieden<div class="help">Alleen als een kaart een eigen scenario heeft.</div></label></div><div class="check-field"><input type="checkbox" id="mix" name="mix" ${s.mix ? "checked" : ""}><label for="mix">Herhalingen door elkaar<div class="help">Nieuwe kaarten blijven per set op niveau.</div></label></div><div class="field"><label for="daily-goal">Rondes per dag</label><input type="number" id="daily-goal" name="dailyGoal" min="1" max="10" step="1" value="${s.dailyGoal ?? 1}" required></div><div class="check-field"><input type="checkbox" id="flash-shuffle" name="flashShuffle" ${s.flashShuffle !== false ? "checked" : ""}><label for="flash-shuffle">Flashcards husselen<div class="help">Uit = vaste volgorde.</div></label></div></section><section class="setting-section"><h2>Weergave</h2><div class="field"><label for="theme">Thema</label><select id="theme" name="theme"><option value="system" ${s.theme === "system" ? "selected" : ""}>Volg mijn apparaat</option><option value="light" ${s.theme === "light" ? "selected" : ""}>Licht</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Donker</option></select></div>${button("Opslaan", "submit-settings", "primary")}</section></form><section class="setting-section"><h2>Apparaten</h2><div id="cloud-panel">${cloudPanel(cloud, button)}</div></section><section class="setting-section"><h2>Gegevens</h2><p>Alles staat lokaal. Sync en back-ups zijn optioneel.</p><div class="actions">${button("Volledige back-up", "backup", "primary", "", "download")}${button("Back-up herstellen", "restore", "", "", "upload")}${button("Opslag beschermen", "persist", "", "", "lock")}</div><p class="backup-note">Laatste export: ${state.lastBackup ? e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.lastBackup))) : "nog geen back-up gemaakt"}.</p></section><section class="setting-section"><h2>App</h2><p>Installeer Helder op je beginscherm om offline te werken.</p><div class="actions">${installPrompt ? button("App installeren", "install", "soft", "", "download") : ""}<a class="btn" href="#/guide">${icon("help")} Uitleg</a></div><p class="backup-note">Helder 3.1.62 · ts-fsrs 5.4.2</p></section></div>`;
 }
 function notFoundView() {
   return `<div class="page">${emptyHTML("Deze plek bestaat niet meer.", "Misschien is de set of map verwijderd.", "Naar de bibliotheek", "go-library")}</div>`;
@@ -580,6 +654,7 @@ function renderApp({ keepFocus = false } = {}) {
   else content = notFoundView();
   main.innerHTML = content;
   syncInterface(r, stats(state));
+  persistSession();
   refreshCloudUI();
   document.title = `${r.type === "study" ? "Oefenen" : r.type === "today" ? "Vandaag" : r.type === "settings" ? "Instellingen" : r.type === "guide" ? "Zo werkt het" : r.type === "library" ? "Bibliotheek" : scopeTitle(routeScope(r))} · Helder`;
   if (keepFocus && id) {
@@ -810,6 +885,7 @@ async function undoGrade() {
 function navigateBack() {
   const scope = session?.scope;
   session = null;
+  persistSession();
   ui.grading = false;
   location.hash =
     scope &&
@@ -1201,6 +1277,7 @@ function pickRestore() {
             Object.assign(next, data, { revision });
           });
           session = null;
+          persistSession();
           modal.close();
           draft = null;
           location.hash = "#/today";
@@ -1281,6 +1358,27 @@ async function handleClick(event) {
         ui.page = 0;
         renderApp();
         break;
+      case "open-chapter": {
+        const setId = el.dataset.id || "",
+          lvl = el.dataset.level || "",
+          ch = el.dataset.chapter || "";
+        ui.query = "";
+        ui.tag = "";
+        ui.level = lvl;
+        ui.levelChoice = true;
+        ui.chapter = ch;
+        ui.detailTab = "cards";
+        ui.page = 0;
+        preserveFilterOnce = true;
+        const target = routeURL("set", setId);
+        if (location.hash === target) {
+          preserveFilterOnce = false;
+          renderApp();
+        } else {
+          location.hash = target;
+        }
+        break;
+      }
       case "select-chapter": {
         const ch = el.dataset.chapter || "";
         ui.chapter = ch;
@@ -1628,6 +1726,8 @@ async function handleClick(event) {
               { remote: true },
             );
             await cloud.signOut();
+            session = null;
+            persistSession();
             location.hash = "#/today";
             renderApp();
           },
@@ -2383,13 +2483,17 @@ document.addEventListener("keydown", (event) => {
 });
 setupInterface();
 window.addEventListener("hashchange", () => {
-  ui.query = "";
-  ui.tag = "";
-  ui.level = "";
-  ui.levelChoice = false;
-  ui.chapter = "";
-  ui.detailTab = "overview";
-  ui.page = 0;
+  if (preserveFilterOnce) {
+    preserveFilterOnce = false;
+  } else {
+    ui.query = "";
+    ui.tag = "";
+    ui.level = "";
+    ui.levelChoice = false;
+    ui.chapter = "";
+    ui.detailTab = "overview";
+    ui.page = 0;
+  }
   closeNav();
   if (state) renderApp();
   cloud?.sync().catch(() => {});
@@ -2430,7 +2534,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.61");
+        const response = await fetch("./data/starter.json?v=3.1.62");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {
@@ -2474,6 +2578,7 @@ async function boot() {
     cloud.start();
     applyTheme();
     if (!location.hash) location.hash = "#/today";
+    if (route().type === "study" && !session) session = restoreSession();
     renderApp();
     let lastTodayDay = localDay();
     refreshTimer = setInterval(() => {

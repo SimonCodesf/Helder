@@ -9,6 +9,7 @@ import {
   setAllChaptersArchived,
   isChapterArchived,
   lastRatingsByCard,
+  reviewForecast,
   stats,
   queueFor,
   scopeNotes,
@@ -737,4 +738,51 @@ test("Compact review entries without log/previous pass validation", () => {
     ms: 1200,
   });
   assert.equal(validateCollection(s).reviews.length, 1);
+});
+
+test("reviewForecast counts active unique notes for today, tomorrow and 7 days", () => {
+  const s = emptyCollection(),
+    set = newSet(s, { title: "Vak" }),
+    now = new Date(2026, 11, 26, 12, 0, 0).getTime();
+  const nToday = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Vandaag",
+    back: "A",
+    tags: ["hoofdstuk::H1"],
+  });
+  const nTomorrow = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Morgen",
+    back: "B",
+    tags: ["hoofdstuk::H1"],
+  });
+  const nWeek = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Over 4 dagen",
+    back: "C",
+    tags: ["hoofdstuk::H1"],
+  });
+  const nArchived = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Archief",
+    back: "D",
+    tags: ["hoofdstuk::H2"],
+  });
+  const c = (id) => s.cards.find((x) => x.noteId === id);
+  c(nToday.id).schedule.state = 2;
+  c(nToday.id).schedule.due = now - 1000;
+  c(nTomorrow.id).schedule.state = 2;
+  c(nTomorrow.id).schedule.due = new Date(2026, 11, 27, 10, 0, 0).getTime();
+  c(nWeek.id).schedule.state = 2;
+  c(nWeek.id).schedule.due = new Date(2026, 11, 30, 10, 0, 0).getTime();
+  c(nArchived.id).schedule.state = 2;
+  c(nArchived.id).schedule.due = now - 1000;
+  setChapterArchived(s, set.id, "H2", true);
+
+  assert.deepEqual(reviewForecast(s, now), { today: 1, tomorrow: 1, week: 3 });
+  assert.equal(
+    scopeNotes(s, { type: "all", includeArchived: true, query: "archief" })
+      .length,
+    1,
+  );
 });

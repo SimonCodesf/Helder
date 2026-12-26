@@ -1,5 +1,5 @@
-import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.61";
-import { SyncEngine } from "./sync-core.js?v=3.1.61";
+import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.62";
+import { SyncEngine } from "./sync-core.js?v=3.1.62";
 export function validateCloudConfig(config) {
   if (!config?.supabaseUrl && !config?.publishableKey) return null;
   let url;
@@ -118,7 +118,7 @@ export class CloudConnection {
         );
         return;
       }
-      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.61");
+      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.62");
       const storage = {
         getItem: (key) => getDeviceValue("oauth:" + key),
         setItem: (key, value) => setDeviceValue("oauth:" + key, value),
