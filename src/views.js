@@ -1,7 +1,7 @@
 // Pure view renderers extracted from app.js. No state mutations or global listeners.
-import { escapeHTML as e, countLabel, stripImages, localDay } from "./utils.js?v=3.1.65";
-import { icon } from "./icons.js?v=3.1.65";
-import { markdown } from "./markdown.js?v=3.1.65";
+import { escapeHTML as e, countLabel, stripImages, localDay } from "./utils.js?v=3.1.66";
+import { icon } from "./icons.js?v=3.1.66";
+import { markdown } from "./markdown.js?v=3.1.66";
 import {
   folderPath,
   folderDescendants,
@@ -17,8 +17,8 @@ import {
   streakDays,
   dailyGrid,
   isAvailable,
-} from "./model.js?v=3.1.65";
-import { State } from "./scheduler.js?v=3.1.65";
+} from "./model.js?v=3.1.66";
+import { State } from "./scheduler.js?v=3.1.66";
 import {
   facet,
   structureFor,
@@ -29,15 +29,15 @@ import {
   resumeLevel,
   resumeChapter,
   lastActive,
-} from "./curriculum.js?v=3.1.65";
+} from "./curriculum.js?v=3.1.66";
 import {
   progressStrip,
   courseStructure,
   folderTile,
   groupStrip,
-} from "./curriculum-ui.js?v=3.1.65";
-import { cloudPanel } from "./cloud-ui.js?v=3.1.65";
-import { statusButton } from "./interface.js?v=3.1.65";
+} from "./curriculum-ui.js?v=3.1.66";
+import { cloudPanel } from "./cloud-ui.js?v=3.1.66";
+import { statusButton } from "./interface.js?v=3.1.66";
 import {
   routeURL,
   route,
@@ -47,7 +47,7 @@ import {
   actionScope,
   emptyHTML,
   tagOptions,
-} from "./app-helpers.js?v=3.1.65";
+} from "./app-helpers.js?v=3.1.66";
 
 function navLink(currentRoute, type, name, ico, id = "", count = "") {
   return `<a class="nav-item${currentRoute.type === type && currentRoute.id === id ? " active" : ""}" href="${routeURL(type, id)}">${icon(ico)}<span>${e(name)}</span>${count !== "" ? `<span class="nav-count">${count}</span>` : ""}</a>`;
@@ -376,5 +376,5 @@ export function settingsView(state, cloud, installPrompt) {
     )
     .join(
       "",
-    )}</select><span class="help">Hoger = vaker oefenen. Maximaal 3 maanden tussen herhalingen.</span></div><div class="check-field"><input type="checkbox" id="scaffold" name="scaffold" ${s.scaffold ? "checked" : ""}><label for="scaffold">Nieuwe stof eerst verkennen<div class="help">Daarna verdwijnen opties en uitleg.</div></label></div><div class="field"><label for="explore-size">Kaarten per verkenningsgroep</label><select id="explore-size" name="exploreSize">${[1, 3, 5].map((n) => `<option value="${n}" ${s.exploreSize === n ? "selected" : ""}>${n} ${n === 1 ? "kaart" : "kaarten"}</option>`).join("")}</select></div><div class="check-field"><input type="checkbox" id="application" name="application" ${s.application ? "checked" : ""}><label for="application">Toepassingen aanbieden<div class="help">Alleen als een kaart een eigen scenario heeft.</div></label></div><div class="check-field"><input type="checkbox" id="mix" name="mix" ${s.mix ? "checked" : ""}><label for="mix">Herhalingen door elkaar<div class="help">Nieuwe kaarten blijven per set op niveau.</div></label></div><div class="field"><label for="daily-goal">Rondes per dag</label><input type="number" id="daily-goal" name="dailyGoal" min="1" max="10" step="1" value="${s.dailyGoal ?? 1}" required></div><div class="check-field"><input type="checkbox" id="flash-shuffle" name="flashShuffle" ${s.flashShuffle !== false ? "checked" : ""}><label for="flash-shuffle">Flashcards husselen<div class="help">Uit = vaste volgorde.</div></label></div></section><section class="setting-section"><h2>Weergave</h2><div class="field"><label for="theme">Thema</label><select id="theme" name="theme"><option value="system" ${s.theme === "system" ? "selected" : ""}>Volg mijn apparaat</option><option value="light" ${s.theme === "light" ? "selected" : ""}>Licht</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Donker</option></select></div>${button("Opslaan", "submit-settings", "primary")}</section></form><section class="setting-section"><h2>Apparaten</h2><div id="cloud-panel">${cloudPanel(cloud, button)}</div></section><section class="setting-section"><h2>Gegevens</h2><p>Alles staat lokaal. Sync en back-ups zijn optioneel.</p><div class="actions">${button("Volledige back-up", "backup", "primary", "", "download")}${button("Back-up herstellen", "restore", "", "", "upload")}${button("Opslag beschermen", "persist", "", "", "lock")}</div><p class="backup-note">Laatste export: ${state.lastBackup ? e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.lastBackup))) : "nog geen back-up gemaakt"}.</p></section><section class="setting-section"><h2>App</h2><p>Installeer Helder op je beginscherm om offline te werken.</p><div class="actions">${installPrompt ? button("App installeren", "install", "soft", "", "download") : ""}<a class="btn" href="#/guide">${icon("help")} Uitleg</a></div><p class="backup-note">Helder 3.1.65 · ts-fsrs 5.4.2</p></section></div>`;
+    )}</select><span class="help">Hoger = vaker oefenen. Maximaal 3 maanden tussen herhalingen.</span></div><div class="check-field"><input type="checkbox" id="scaffold" name="scaffold" ${s.scaffold ? "checked" : ""}><label for="scaffold">Nieuwe stof eerst verkennen<div class="help">Daarna verdwijnen opties en uitleg.</div></label></div><div class="field"><label for="explore-size">Kaarten per verkenningsgroep</label><select id="explore-size" name="exploreSize">${[1, 3, 5].map((n) => `<option value="${n}" ${s.exploreSize === n ? "selected" : ""}>${n} ${n === 1 ? "kaart" : "kaarten"}</option>`).join("")}</select></div><div class="check-field"><input type="checkbox" id="application" name="application" ${s.application ? "checked" : ""}><label for="application">Toepassingen aanbieden<div class="help">Alleen als een kaart een eigen scenario heeft.</div></label></div><div class="check-field"><input type="checkbox" id="mix" name="mix" ${s.mix ? "checked" : ""}><label for="mix">Herhalingen door elkaar<div class="help">Nieuwe kaarten blijven per set op niveau.</div></label></div><div class="field"><label for="daily-goal">Rondes per dag</label><input type="number" id="daily-goal" name="dailyGoal" min="1" max="10" step="1" value="${s.dailyGoal ?? 1}" required></div><div class="check-field"><input type="checkbox" id="flash-shuffle" name="flashShuffle" ${s.flashShuffle !== false ? "checked" : ""}><label for="flash-shuffle">Flashcards husselen<div class="help">Uit = vaste volgorde.</div></label></div></section><section class="setting-section"><h2>Weergave</h2><div class="field"><label for="theme">Thema</label><select id="theme" name="theme"><option value="system" ${s.theme === "system" ? "selected" : ""}>Volg mijn apparaat</option><option value="light" ${s.theme === "light" ? "selected" : ""}>Licht</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Donker</option></select></div>${button("Opslaan", "submit-settings", "primary")}</section></form><section class="setting-section"><h2>Apparaten</h2><div id="cloud-panel">${cloudPanel(cloud, button)}</div></section><section class="setting-section"><h2>Gegevens</h2><p>Alles staat lokaal. Sync en back-ups zijn optioneel.</p><div class="actions">${button("Volledige back-up", "backup", "primary", "", "download")}${button("Back-up herstellen", "restore", "", "", "upload")}${button("Opslag beschermen", "persist", "", "", "lock")}</div><p class="backup-note">Laatste export: ${state.lastBackup ? e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.lastBackup))) : "nog geen back-up gemaakt"}.</p></section><section class="setting-section"><h2>App</h2><p>Installeer Helder op je beginscherm om offline te werken.</p><div class="actions">${installPrompt ? button("App installeren", "install", "soft", "", "download") : ""}<a class="btn" href="#/guide">${icon("help")} Uitleg</a></div><p class="backup-note">Helder 3.1.66 · ts-fsrs 5.4.2</p></section></div>`;
 }

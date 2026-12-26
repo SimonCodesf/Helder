@@ -1,12 +1,12 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.65";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.66";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.65";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.65";
-import { exploredCardIds } from "./learning.js?v=3.1.65";
+} from "./scheduler.js?v=3.1.66";
+import { validateNote, clozeMatches } from "./parser.js?v=3.1.66";
+import { exploredCardIds } from "./learning.js?v=3.1.66";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,

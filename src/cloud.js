@@ -1,5 +1,5 @@
-import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.65";
-import { SyncEngine } from "./sync-core.js?v=3.1.65";
+import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.66";
+import { SyncEngine } from "./sync-core.js?v=3.1.66";
 export function validateCloudConfig(config) {
   if (!config?.supabaseUrl && !config?.publishableKey) return null;
   let url;
@@ -85,6 +85,7 @@ export class CloudConnection {
   constructor({ getLocal, applyLocal, canSync, onStatus }) {
     Object.assign(this, { getLocal, applyLocal, canSync, onStatus });
     this.phase = "local";
+    this.loading = true;
     this.config = null;
     this.identity = null;
     this.engine = null;
@@ -108,6 +109,7 @@ export class CloudConnection {
       });
       if (!response.ok) throw new Error("config.json kon niet geladen worden.");
       this.config = validateCloudConfig(await response.json());
+      this.loading = false;
       if (!this.config) {
         this.cleanCallback();
         this.notify(
@@ -118,7 +120,7 @@ export class CloudConnection {
         );
         return;
       }
-      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.65");
+      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.66");
       const storage = {
         getItem: (key) => getDeviceValue("oauth:" + key),
         setItem: (key, value) => setDeviceValue("oauth:" + key, value),
@@ -180,6 +182,7 @@ export class CloudConnection {
           this.sync().catch(() => {});
       });
     } catch (error) {
+      this.loading = false;
       this.cleanCallback();
       this.notify("error", error.message);
     }
@@ -261,7 +264,20 @@ export class CloudConnection {
       captcha_failed:
         "Dit project vereist een aanvullende browsercontrole. Die moet eerst in de aanmeldinterface worden gekoppeld.",
     };
-    const detail = [error?.code, error?.status].filter(Boolean).join(" · ");
+    if (
+      error?.status === 0 ||
+      /failed to fetch|load failed|networkerror/i.test(error?.message ?? "")
+    )
+      return new Error(
+        `Kan Supabase niet bereiken (${error?.message || "netwerkfout"}). Probeer een harde refresh of wacht even tot DNS herstelt.`,
+      );
+    const detail = [
+      error?.code,
+      error?.status != null ? `HTTP ${error.status}` : "",
+      !error?.code && error?.message ? error.message.slice(0, 120) : "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
     return new Error(
       messages[error?.code] ||
         `Aanmelden of mail versturen mislukt. Controleer de verbinding en de Auth/SMTP-instellingen van het project.${detail ? ` (${detail})` : ""}`,

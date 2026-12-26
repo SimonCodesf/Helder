@@ -1,23 +1,27 @@
-import { escapeHTML as e } from "./utils.js?v=3.1.65";
-import { icon } from "./icons.js?v=3.1.65";
+import { escapeHTML as e } from "./utils.js?v=3.1.66";
+import { icon } from "./icons.js?v=3.1.66";
 export function cloudPanel(cloud, button) {
   const phase = cloud?.phase ?? "local",
+    loading = !!cloud?.loading && !cloud?.config,
     configured = !!cloud?.config;
-  const title =
-    {
-      local: "Op dit apparaat",
-      error: "Sync vraagt aandacht",
-      "signed-out": "Sync is beschikbaar",
-      unbound: "Verbind je bibliotheek",
-      recovering: "Kies een nieuw wachtwoord",
-      synced: "Alles bijgewerkt",
-      syncing: "Bezig met synchroniseren",
-      pending: "Wijzigingen klaar voor sync",
-      offline: "Offline · veilig lokaal",
-      conflict: "Twee versies om te vergelijken",
-      "account-mismatch": "Ander account aangemeld",
-    }[phase] ?? "Je apparaten";
-  const message = {
+  const title = loading
+    ? "Sync laden…"
+    : ({
+        local: "Op dit apparaat",
+        error: "Sync vraagt aandacht",
+        "signed-out": "Sync is beschikbaar",
+        unbound: "Verbind je bibliotheek",
+        recovering: "Kies een nieuw wachtwoord",
+        synced: "Alles bijgewerkt",
+        syncing: "Bezig met synchroniseren",
+        pending: "Wijzigingen klaar voor sync",
+        offline: "Offline · veilig lokaal",
+        conflict: "Twee versies om te vergelijken",
+        "account-mismatch": "Ander account aangemeld",
+      }[phase] ?? "Je apparaten");
+  const message = loading
+    ? "De syncconfiguratie wordt opgehaald."
+    : {
     local:
       "Lokaal leren blijft gratis en zonder account. Voor mobiel ↔ web is een eigen syncbackend nodig.",
     "signed-out":
@@ -42,7 +46,7 @@ export function cloudPanel(cloud, button) {
       "Je lokale kaarten blijven beschikbaar. Controleer je verbinding of configuratie.",
   }[phase];
   const last = cloud?.engine?.meta?.lastSync;
-  return `<div class="cloud-status ${phase}"><span class="cloud-glyph">${icon(["synced"].includes(phase) ? "check" : ["conflict", "error"].includes(phase) ? "help" : phase === "local" ? "lock" : "refresh")}</span><div><h3>${title}</h3><p>${e(message)}</p>${cloud?.identity ? `<p class="cloud-account">${e(cloud.identity.label)}</p>` : ""}${last ? `<span class="small muted">Laatste sync: ${e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "short", timeStyle: "short" }).format(new Date(last)))}</span>` : ""}</div></div><div class="actions">${!configured ? button("Sync instellen", "cloud-help", "", "", "settings") : !cloud.identity ? cloud.config.providers.map((p) => button("Aanmelden met " + (p === "email" ? "e-mail" : p === "google" ? "Google" : "GitHub"), "cloud-login", "", `data-provider="${p}"`, "lock")).join("") : phase === "recovering" ? button("Nieuw wachtwoord instellen", "email-mode", "primary", 'data-mode="update"', "lock") : phase === "unbound" ? button("Verbind deze bibliotheek", "cloud-connect", "primary", "", "refresh") : phase === "conflict" ? button("Vergelijk de wijzigingen", "cloud-conflicts", "primary", "", "help") : phase !== "account-mismatch" ? button("Nu synchroniseren", "cloud-sync", "", phase === "syncing" ? "disabled" : "", "refresh") : ""}${cloud?.identity ? button("Afmelden & lokaal wissen", "cloud-logout", "ghost", "", "lock") : ""}</div><p class="small muted cloud-privacy">Geen gedeelde kaartendatabase. Iedere account heeft een eigen collectie. Sync is geen historische back-up; exporteer regelmatig ook JSON.</p>`;
+  return `<div class="cloud-status ${phase}"><span class="cloud-glyph">${icon(["synced"].includes(phase) ? "check" : ["conflict", "error"].includes(phase) ? "help" : phase === "local" ? "lock" : "refresh")}</span><div><h3>${title}</h3><p>${e(message)}</p>${cloud?.identity ? `<p class="cloud-account">${e(cloud.identity.label)}</p>` : ""}${last ? `<span class="small muted">Laatste sync: ${e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "short", timeStyle: "short" }).format(new Date(last)))}</span>` : ""}</div></div><div class="actions">${loading ? "" : !configured ? button("Sync instellen", "cloud-help", "", "", "settings") : !cloud.identity ? cloud.config.providers.map((p) => button("Aanmelden met " + (p === "email" ? "e-mail" : p === "google" ? "Google" : "GitHub"), "cloud-login", "", `data-provider="${p}"`, "lock")).join("") : phase === "recovering" ? button("Nieuw wachtwoord instellen", "email-mode", "primary", 'data-mode="update"', "lock") : phase === "unbound" ? button("Verbind deze bibliotheek", "cloud-connect", "primary", "", "refresh") : phase === "conflict" ? button("Vergelijk de wijzigingen", "cloud-conflicts", "primary", "", "help") : phase !== "account-mismatch" ? button("Nu synchroniseren", "cloud-sync", "", phase === "syncing" ? "disabled" : "", "refresh") : ""}${cloud?.identity ? button("Afmelden & lokaal wissen", "cloud-logout", "ghost", "", "lock") : ""}</div><p class="small muted cloud-privacy">Geen gedeelde kaartendatabase. Iedere account heeft een eigen collectie. Sync is geen historische back-up; exporteer regelmatig ook JSON.</p>`;
 }
 export function conflictBody(pending, button) {
   const value = (v) =>

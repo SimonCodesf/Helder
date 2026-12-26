@@ -4,8 +4,8 @@ import {
   stats,
   isChapterArchived,
   noteChapterKey,
-} from "./model.js?v=3.1.65";
-import { evidenceState } from "./learning.js?v=3.1.65";
+} from "./model.js?v=3.1.66";
+import { evidenceState } from "./learning.js?v=3.1.66";
 export function facet(note, prefix) {
   return (
     note.tags
