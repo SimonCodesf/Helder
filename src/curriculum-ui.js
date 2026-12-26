@@ -1,19 +1,19 @@
-import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.66";
-import { icon } from "./icons.js?v=3.1.66";
+import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.67";
+import { icon } from "./icons.js?v=3.1.67";
 import {
   scopeNotes,
   scopeCards,
   stats,
   folderDescendants,
   lastRatingsByCard,
-} from "./model.js?v=3.1.66";
+} from "./model.js?v=3.1.67";
 import {
   progressFor,
   structureFor,
   archivedChaptersFor,
   levelLabel,
   chapterLabel,
-} from "./curriculum.js?v=3.1.66";
+} from "./curriculum.js?v=3.1.67";
 // Only the number that actually asks for action: terms due for review.
 // Shown as a small pill; the title attribute carries the words.
 const dueBadge = (n) =>
@@ -86,24 +86,28 @@ export function courseStructure(state, set, ui, button, actionScope) {
 }
 
 export function groupStrip(state, scope, ratings = null) {
-  // One segment per term, colored by status: gray without a rating, then
-  // the last FSRS rating. A fully green bar means everything is Makkelijk.
+  // One segment per term, colored by status: light gray without a rating,
+  // then the last FSRS rating (with "Deels" in mid-gray between Hard and Good).
   const cards = scopeCards(state, scope);
   if (!cards.length) return "";
   const last = ratings ?? lastRatingsByCard(state);
-  const counts = [0, 0, 0, 0, 0];
+  const counts = { 0: 0, 1: 0, 2: 0, p: 0, 3: 0, 4: 0 };
   for (const c of cards) {
     const l = last.get(c.id);
-    counts[l && l.rating >= 1 && l.rating <= 4 ? l.rating : 0]++;
+    if (!l || l.rating < 1 || l.rating > 4) counts[0]++;
+    else if (l.rating === 2 && l.partial) counts.p++;
+    else counts[l.rating]++;
   }
-  const words = [
-    `${counts[0]} zonder oordeel`,
-    `${counts[1]} opnieuw`,
-    `${counts[2]} moeilijk`,
-    `${counts[3]} goed`,
-    `${counts[4]} makkelijk`,
+  const order = [
+    ["1", "g1", `${counts[1]} opnieuw`],
+    ["2", "g2", `${counts[2]} moeilijk`],
+    ["p", "gp", `${counts.p} deels`],
+    ["3", "g3", `${counts[3]} goed`],
+    ["4", "g4", `${counts[4]} makkelijk`],
+    ["0", "g0", `${counts[0]} zonder oordeel`],
   ];
-  return `<span class="groups"><span class="groups-track" role="img" aria-label="${words.join(", ")}">${counts.map((n, i) => (n ? `<span class="g${i}" style="width:${(n / cards.length) * 100}%" title="${words[i]}"></span>` : "")).join("")}</span></span>`;
+  const aria = order.map(([, , w]) => w).join(", ");
+  return `<span class="groups"><span class="groups-track" role="img" aria-label="${aria}">${order.map(([k, cls, w]) => (counts[k] ? `<span class="${cls}" style="width:${(counts[k] / cards.length) * 100}%" title="${w}"></span>` : "")).join("")}</span></span>`;
 }
 export function folderTile(state, folder) {
   const ids = folderDescendants(state, folder.id),

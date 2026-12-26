@@ -39,7 +39,7 @@ export const shuffle = (values, random = Math.random) => {
   }
   return a;
 };
-export function intervalLabel(due, now = Date.now()) {
+export function intervalLabel(due, now = Date.now(), { short = false } = {}) {
   const minutes = Math.max(
     1,
     Math.round((new Date(due).getTime() - now) / 60000),
@@ -47,7 +47,8 @@ export function intervalLabel(due, now = Date.now()) {
   if (minutes < 60) return `${minutes} min`;
   if (minutes < 1440) return `${Math.round(minutes / 60)} uur`;
   const days = Math.round(minutes / 1440);
-  if (days < 30) return `${days} ${days === 1 ? "dag" : "dagen"}`;
+  if (days < 60)
+    return short ? `${days} d` : `${days} ${days === 1 ? "dag" : "dagen"}`;
   if (days < 365) return `${Math.round(days / 30)} mnd`;
   return `${(days / 365).toFixed(1).replace(".", ",")} jaar`;
 }

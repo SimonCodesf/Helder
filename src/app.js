@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.66";
-import { icon } from "./icons.js?v=3.1.66";
-import { markdown } from "./markdown.js?v=3.1.66";
+} from "./utils.js?v=3.1.67";
+import { icon } from "./icons.js?v=3.1.67";
+import { markdown } from "./markdown.js?v=3.1.67";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   noteImportKey,
-} from "./parser.js?v=3.1.66";
+} from "./parser.js?v=3.1.67";
 import {
   emptyCollection,
   validateCollection,
@@ -44,21 +44,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.66";
+} from "./model.js?v=3.1.67";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.66";
-import { previewRatings, scheduleRating, State } from "./scheduler.js?v=3.1.66";
+} from "./storage.js?v=3.1.67";
+import {
+  previewRatings,
+  scheduleRating,
+  schedulePartial,
+  State,
+} from "./scheduler.js?v=3.1.67";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.66";
-import { guideView } from "./guide.js?v=3.1.66";
+} from "./study.js?v=3.1.67";
+import { guideView } from "./guide.js?v=3.1.67";
 import {
   prepareStep,
   startExploration,
@@ -69,26 +74,26 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.66";
+} from "./learning.js?v=3.1.67";
 import {
   chapterLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.66";
-import { studyScreen } from "./study-ui.js?v=3.1.66";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.66";
-import { emailView } from "./email-ui.js?v=3.1.66";
-import { setupSwipe } from "./swipe.js?v=3.1.66";
-import { CloudConnection } from "./cloud.js?v=3.1.66";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.66";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.66";
+} from "./curriculum.js?v=3.1.67";
+import { studyScreen } from "./study-ui.js?v=3.1.67";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.67";
+import { emailView } from "./email-ui.js?v=3.1.67";
+import { setupSwipe } from "./swipe.js?v=3.1.67";
+import { CloudConnection } from "./cloud.js?v=3.1.67";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.67";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.67";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.66";
+} from "./interface.js?v=3.1.67";
 import {
   routeURL,
   route,
@@ -99,7 +104,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.66";
+} from "./app-helpers.js?v=3.1.67";
 import {
   sidebarHTML,
   todayView,
@@ -107,13 +112,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.66";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.66";
+} from "./views.js?v=3.1.67";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.67";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.66";
+} from "./session-store.js?v=3.1.67";
 
 let cloud;
 let state,
@@ -313,7 +318,7 @@ function finishedView() {
   );
   return `<div class="study-page"><header class="study-header">${button("Terug", "end-study", "ghost", "", "back")}<div class="study-context"><h1>${e(scopeTitle(session.scope))}</h1></div><span></span></header><section class="finish-card"><div class="finish-icon">${icon("check")}</div><h1>${completed ? "Deze ronde zit erop." : "Voor nu is er niets aan de beurt."}</h1>${session.practice ? "<p>Vrij geoefend, zonder je planning te wijzigen.</p>" : ""}${completed ? `<div class="finish-stats"><div><strong>${completed}</strong><span>beoordeeld</span></div><div><strong>${good}</strong><span>als correct beoordeeld</span></div><div><strong>${minutes}</strong><span>${minutes === 1 ? "minuut" : "minuten"}</span></div></div>` : ""}${next ? `<div class="timer-line" id="pending-time" data-due="${next.schedule.due}">${countLabel(pending.length, "kaart", "kaarten")} in de leerfase. Volgende ${next.schedule.due <= Date.now() ? "is nu beschikbaar" : "over " + intervalLabel(next.schedule.due)}.</div>` : ""}<div class="actions">${canContinue ? button("Volgende ronde", "continue-learning", "primary", "", "arrow") : ""}${button("Terug naar overzicht", "end-study", canContinue ? "" : "primary")}${button("Vrij oefenen", "switch-flash", "ghost", "", "stack")}</div>${session.lastUndo ? `<div class="actions" style="margin-top:16px">${button("Laatste beoordeling ongedaan", "undo-grade", "ghost", "", "undo")}</div>` : ""}${goalMet ? `<p class="goal-met">${icon("check")} Dagdoel gehaald</p>` : ""}</section></div>`;
 }
-async function grade(rating) {
+async function grade(rating, { partial = false } = {}) {
   if (
     ui.grading ||
     !session?.revealed ||
@@ -341,12 +346,9 @@ async function grade(rating) {
           snapshot = next.cards
             .filter((c) => c.noteId === card.noteId)
             .map(clone);
-          const result = scheduleRating(
-              card,
-              rating,
-              next.settings.retention,
-              now,
-            ),
+          const result = partial
+              ? schedulePartial(card, next.settings.retention, now)
+              : scheduleRating(card, rating, next.settings.retention, now),
             wasNew = card.schedule.state === State.New;
           card.schedule = result.schedule;
           burySiblings(next, card, now);
@@ -356,6 +358,7 @@ async function grade(rating) {
             time: now,
             day: localDay(now),
             rating,
+            ...(partial ? { partial: true } : {}),
             wasNew,
             hintUsed: session.hintUsed,
             assisted: !!(session.hintUsed || session.introSeen),
@@ -1349,7 +1352,8 @@ async function handleClick(event) {
         renderApp();
         break;
       case "rate":
-        await grade(Number(el.dataset.rating));
+        if (el.dataset.rating === "partial") await grade(2, { partial: true });
+        else await grade(Number(el.dataset.rating));
         break;
       case "undo-grade":
         await undoGrade();
@@ -1986,10 +1990,11 @@ document.addEventListener("keydown", (event) => {
   } else if (
     session.revealed &&
     !typing &&
-    ["1", "2", "3", "4"].includes(event.key)
+    ["1", "2", "3", "4", "5"].includes(event.key)
   ) {
     event.preventDefault();
-    $(`[data-rating="${event.key}"]`)?.click();
+    const map = { 1: "1", 2: "2", 3: "partial", 4: "3", 5: "4" };
+    $(`[data-rating="${map[event.key]}"]`)?.click();
   }
 });
 setupInterface();
@@ -2045,7 +2050,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.66");
+        const response = await fetch("./data/starter.json?v=3.1.67");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {

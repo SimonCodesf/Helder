@@ -1,10 +1,10 @@
-import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.66";
-import { icon } from "./icons.js?v=3.1.66";
-import { markdown } from "./markdown.js?v=3.1.66";
-import { faces, scopeCards, lastRatingsByCard } from "./model.js?v=3.1.66";
-import { previewRatings } from "./scheduler.js?v=3.1.66";
-import { currentCardId } from "./study.js?v=3.1.66";
-import { facet } from "./curriculum.js?v=3.1.66";
+import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.67";
+import { icon } from "./icons.js?v=3.1.67";
+import { markdown } from "./markdown.js?v=3.1.67";
+import { faces, scopeCards, lastRatingsByCard } from "./model.js?v=3.1.67";
+import { previewRatings } from "./scheduler.js?v=3.1.67";
+import { currentCardId } from "./study.js?v=3.1.67";
+import { facet } from "./curriculum.js?v=3.1.67";
 export function studyScreen(
   state,
   session,
@@ -79,21 +79,24 @@ export function studyScreen(
     ),
       lastRating = lastRatingsByCard(state);
     let covered = 0,
-      inflight = 0;
+      inflight = 0,
+      partial = 0;
     const groups = [0, 0, 0, 0, 0];
     for (const c of scoped) {
       const last = lastRating.get(c.id);
       if (explored.has(c.id)) covered++;
       if (!last) {
         if (explored.has(c.id)) inflight++;
+      } else if (last.rating === 2 && last.partial) {
+        partial++;
       } else if (last.rating >= 1 && last.rating <= 4) {
         groups[last.rating]++;
       } else {
         groups[3]++;
       }
     }
-    const sentence = `${covered} verkend, ${inflight} nog zonder oordeel, ${groups[1]} opnieuw, ${groups[2]} moeilijk, ${groups[3]} goed, ${groups[4]} makkelijk`;
-    content += `<p class="study-stats" aria-label="${sentence}"><span aria-hidden="true"><span class="tally-warmed" title="Verkend in totaal">✓ ${covered}</span> · <span class="tally-fresh" title="Verkend, nog geen oordeel">+${inflight}</span> · <span class="tally-again" title="Opnieuw">${groups[1]}</span> · <span class="tally-hard" title="Moeilijk">${groups[2]}</span> · <span class="tally-good" title="Goed">${groups[3]}</span> · <span class="tally-easy" title="Makkelijk">${groups[4]}</span></span></p>`;
+    const sentence = `${covered} verkend, ${inflight} nog zonder oordeel, ${groups[1]} opnieuw, ${groups[2]} moeilijk, ${partial ? `${partial} deels, ` : ""}${groups[3]} goed, ${groups[4]} makkelijk`;
+    content += `<p class="study-stats" aria-label="${sentence}"><span aria-hidden="true"><span class="tally-warmed" title="Verkend in totaal">✓ ${covered}</span> · <span class="tally-fresh" title="Verkend, nog geen oordeel">+${inflight}</span> · <span class="tally-again" title="Opnieuw">${groups[1]}</span> · <span class="tally-hard" title="Moeilijk">${groups[2]}</span>${partial ? ` · <span class="tally-partial" title="Deels">${partial}</span>` : ""} · <span class="tally-good" title="Goed">${groups[3]}</span> · <span class="tally-easy" title="Makkelijk">${groups[4]}</span></span></p>`;
   }
   content += `<section class="study-card">${header}`;
   if (session.phase === "orient")
@@ -121,20 +124,26 @@ export function studyScreen(
       `<div class="flip-surface learn-flip" role="button" tabindex="0" data-action="reveal" aria-label="Tik om het antwoord te tonen"><div class="question">${markdown(face.question)}</div><p class="flip-hint">Tik om het antwoord te tonen</p></div>${session.hintUsed ? `<div class="hint-box">${e(note.hint)}</div>` : ""}${note.hint && !session.hintUsed ? `<div class="study-controls">${button("Hint", "show-hint", "ghost", "", "bulb")}</div>` : ""}</section></div>`
     );
   const preview = previewRatings(card, state.settings.retention);
+  const now = Date.now();
   return (
     content +
     `<div class="question">${markdown(face.question)}</div><hr class="answer-divider"><div class="answer-label">Antwoord</div><div class="answer-text">${markdown(face.answer)}</div>${safeURL(note.source) ? `<p class="source-link"><a href="${e(safeURL(note.source))}" target="_blank" rel="noopener noreferrer">Bron</a></p>` : ""}</section><div class="study-dock grade-dock"><div class="dock-heading"><p class="grade-prompt">Hoe ging het?</p>${session.lastUndo ? button("", "undo-grade", "icon-button", 'aria-label="Laatste beoordeling ongedaan"', "undo") : ""}</div><div class="grade-grid">${[
-      [1, "Opnieuw", "again"],
-      [2, "Moeilijk", "hard"],
-      [3, "Goed", "good"],
-      [4, "Makkelijk", "easy"],
+      [1, "Opnieuw", "again", preview[1].card.due],
+      [2, "Moeilijk", "hard", preview[2].card.due],
+      ["partial", "Deels", "partial", preview.partial.card.due],
+      [3, "Goed", "good", preview[3].card.due],
+      [4, "Makkelijk", "easy", preview[4].card.due],
     ]
-      .map(
-        ([r, label, cls]) =>
-          `<button class="grade ${cls}" data-action="rate" data-rating="${r}" ${grading || (session.hintUsed && r !== 1) || (session.introSeen && r === 4) ? "disabled" : ""}><strong>${label}</strong><span class="grade-interval">${session.practice ? "Oefenen" : intervalLabel(preview[r].card.due)}</span></button>`,
-      )
-      .join(
-        "",
-      )}</div></div></div>`
+      .map(([r, label, cls, due]) => {
+        const disabled =
+          grading ||
+          (session.hintUsed && r !== 1) ||
+          (session.introSeen && r === 4);
+        const iv = session.practice
+          ? "Oefenen"
+          : `<span class="iv-long">${intervalLabel(due, now)}</span><span class="iv-short">${intervalLabel(due, now, { short: true })}</span>`;
+        return `<button class="grade ${cls}" data-action="rate" data-rating="${r}" ${disabled ? "disabled" : ""}><strong>${label}</strong><span class="grade-interval">${iv}</span></button>`;
+      })
+      .join("")}</div></div></div>`
   );
 }

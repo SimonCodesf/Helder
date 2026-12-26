@@ -17,9 +17,10 @@
   --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --accent-border: color-mix(in srgb, var(--accent) 24%, var(--border));
   --on-accent: #ffffff;
-  /* The 4 functional FSRS knowledge colors. */
+  /* The 4 functional FSRS knowledge colors + neutral mid-gray "Deels". */
   --rate-again: #d9383a;
   --rate-hard: #d46a14;
+  --rate-partial: #7d7a73;
   --rate-good: #2574cc;
   --rate-easy: #268c58;
   /* Shared semantic aliases mapped to the single UI accent. */
@@ -65,6 +66,7 @@
     --on-accent: #122031;
     --rate-again: #ff8b85;
     --rate-hard: #f5a65b;
+    --rate-partial: #a3a09a;
     --rate-good: #7ab8f5;
     --rate-easy: #6fd39e;
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 32px rgba(0, 0, 0, 0.3);
@@ -86,6 +88,7 @@
   --on-accent: #122031;
   --rate-again: #ff8b85;
   --rate-hard: #f5a65b;
+  --rate-partial: #a3a09a;
   --rate-good: #7ab8f5;
   --rate-easy: #6fd39e;
   --shadow: 0 1px 2px rgba(0, 0, 0, 0.2), 0 8px 32px rgba(0, 0, 0, 0.3);
@@ -1247,6 +1250,10 @@ svg {
   color: var(--rate-hard);
   font-weight: 650;
 }
+.tally-partial {
+  color: var(--rate-partial);
+  font-weight: 650;
+}
 .tally-good {
   color: var(--rate-good);
   font-weight: 650;
@@ -1517,8 +1524,11 @@ svg {
 }
 .grade-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 8px;
+}
+.iv-short {
+  display: none;
 }
 .grade {
   display: grid;
@@ -1548,6 +1558,14 @@ svg {
   color: var(--rate-hard);
   background: color-mix(in srgb, var(--rate-hard) 10%, var(--surface));
   border-color: color-mix(in srgb, var(--rate-hard) 34%, var(--border));
+}
+.grade.partial {
+  color: var(--rate-partial);
+  background: color-mix(in srgb, var(--rate-partial) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--rate-partial) 38%, var(--border));
+}
+.grade.partial span {
+  color: var(--rate-partial);
 }
 .grade.good {
   color: var(--rate-good);
@@ -2692,14 +2710,25 @@ textarea {
     margin-bottom: 12px;
   }
   .grade strong {
-    font-size: 14px;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  .grade span {
+    font-size: 12px;
+    white-space: nowrap;
   }
   .grade {
-    padding: 10px 4px;
+    padding: 10px 2px;
     min-height: 64px;
   }
   .study-dock .grade-grid {
     gap: 6px;
+  }
+  .iv-long {
+    display: none;
+  }
+  .iv-short {
+    display: inline;
   }
   .grading-help {
     text-align: left;
@@ -2846,7 +2875,13 @@ textarea {
     gap: 4px;
   }
   .grade-grid {
-    grid-template-columns: 1fr 1fr;
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+  .grade-grid > :nth-child(-n + 3) {
+    grid-column: span 2;
+  }
+  .grade-grid > :nth-child(n + 4) {
+    grid-column: span 3;
   }
   .study-card {
     padding: 16px;

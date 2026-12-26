@@ -3,7 +3,7 @@ import {
   createEmptyCard,
   Rating,
   State,
-} from "../vendor/fsrs.mjs?v=3.1.66";
+} from "../vendor/fsrs.mjs?v=3.1.67";
 export { Rating, State };
 export function serializeSchedule(card) {
   return {
@@ -53,13 +53,80 @@ export function scheduler(retention = 0.9) {
     );
   return instances.get(r);
 }
+function blendPartial(hard, good, now) {
+  const hardCard = capInterval({ ...hard.card }, now);
+  const goodCard = capInterval({ ...good.card }, now);
+  const isReview =
+    hardCard.state === State.Review && goodCard.state === State.Review;
+  let due, scheduled_days;
+  if (isReview) {
+    const hd = Math.max(1, hardCard.scheduled_days || 1);
+    const gd = Math.max(hd, goodCard.scheduled_days || hd);
+    scheduled_days = Math.min(MAX_INTERVAL_DAYS, Math.max(1, Math.round(Math.sqrt(hd * gd))));
+    due = new Date(now);
+    due.setDate(due.getDate() + scheduled_days);
+  } else {
+    const hardMs = Math.max(60000, new Date(hardCard.due).getTime() - now);
+    const goodMs = Math.max(hardMs, new Date(goodCard.due).getTime() - now);
+    const midMs = Math.round(Math.sqrt(hardMs * goodMs));
+    due = new Date(now + midMs);
+    scheduled_days = Math.round(midMs / 86400000);
+  }
+  const stability = Math.sqrt(
+    Math.max(0.01, hardCard.stability || 0.01) *
+      Math.max(0.01, goodCard.stability || 0.01),
+  );
+  const difficulty = Math.min(
+    10,
+    Math.max(1, (hardCard.difficulty + goodCard.difficulty) / 2),
+  );
+  const base = isReview ? goodCard : hardCard;
+  const card = capInterval(
+    {
+      ...base,
+      due,
+      stability,
+      difficulty,
+      scheduled_days,
+    },
+    now,
+  );
+  return {
+    card,
+    log: {
+      ...hard.log,
+      due: card.due,
+      stability,
+      difficulty,
+      scheduled_days,
+    },
+  };
+}
 export function previewRatings(card, retention = 0.9, now = Date.now()) {
   const preview = scheduler(retention).repeat(
     hydrateSchedule(card.schedule),
     new Date(now),
   );
   for (const item of Object.values(preview)) capInterval(item?.card, now);
+  preview.partial = blendPartial(preview[Rating.Hard], preview[Rating.Good], now);
   return preview;
+}
+export function schedulePartial(card, retention = 0.9, now = Date.now()) {
+  const f = scheduler(retention),
+    hydrated = hydrateSchedule(card.schedule),
+    date = new Date(now);
+  const hard = f.next(hydrated, date, Rating.Hard);
+  const good = f.next(hydrated, date, Rating.Good);
+  const result = blendPartial(hard, good, now);
+  const schedule = serializeSchedule(result.card);
+  return {
+    schedule,
+    log: {
+      ...result.log,
+      due: schedule.due,
+      review: new Date(result.log.review).getTime(),
+    },
+  };
 }
 export function scheduleRating(
   card,

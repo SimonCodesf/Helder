@@ -1,12 +1,12 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.66";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.67";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.66";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.66";
-import { exploredCardIds } from "./learning.js?v=3.1.66";
+} from "./scheduler.js?v=3.1.67";
+import { validateNote, clozeMatches } from "./parser.js?v=3.1.67";
+import { exploredCardIds } from "./learning.js?v=3.1.67";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,
@@ -707,7 +707,8 @@ export function validateCollection(raw) {
       !cards.has(r.cardId) ||
       !Number.isFinite(r.time) ||
       ![1, 2, 3, 4].includes(r.rating) ||
-      typeof r.day !== "string"
+      typeof r.day !== "string" ||
+      (r.partial != null && typeof r.partial !== "boolean")
     )
       throw new Error("Ongeldig leerlogboek.");
   const settings = { ...DEFAULT_SETTINGS, ...raw.settings };

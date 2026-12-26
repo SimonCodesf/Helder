@@ -41,7 +41,9 @@ import {
   mergeCollections,
   SyncEngine,
 } from "../src/sync-core.js";
-import { scheduleRating } from "../src/scheduler.js";
+import { scheduleRating, schedulePartial, previewRatings } from "../src/scheduler.js";
+import { studyScreen } from "../src/study-ui.js";
+import { intervalLabel } from "../src/utils.js";
 const clone = (v) => structuredClone(v);
 const fixture = () => {
   const s = emptyCollection(),
@@ -825,4 +827,98 @@ test("session-store persists cleanly without undo blobs, filters deleted cards, 
 
   persistSession(null, mockStorage);
   assert.equal(restoreSession(s, mockStorage), null);
+});
+
+test("schedulePartial blends between Hard and Good and matches preview", () => {
+  const s = fixture(),
+    card = s.cards[0],
+    now = new Date(2026, 11, 26, 12, 0, 0).getTime();
+
+  // New card: strictly between Hard and Good in minutes
+  const np = previewRatings(card, 0.95, now);
+  const na = schedulePartial(card, 0.95, now);
+  assert.equal(na.schedule.due, np.partial.card.due.getTime());
+  assert.ok(na.schedule.due >= np[2].card.due.getTime());
+  assert.ok(na.schedule.due <= np[3].card.due.getTime());
+  assert.equal(na.schedule.state, 1);
+
+  // Review card: advance into review state first
+  let t = now;
+  for (const r of [3, 3, 3]) {
+    const res = scheduleRating(card, r, 0.95, t);
+    card.schedule = res.schedule;
+    t = card.schedule.due + 1000;
+  }
+  const rp = previewRatings(card, 0.95, t);
+  const ra = schedulePartial(card, 0.95, t);
+  assert.equal(ra.schedule.due, rp.partial.card.due.getTime());
+  assert.ok(ra.schedule.scheduled_days >= rp[2].card.scheduled_days);
+  assert.ok(ra.schedule.scheduled_days <= rp[3].card.scheduled_days);
+  assert.ok(ra.schedule.scheduled_days <= 90);
+  assert.ok(ra.schedule.stability >= rp[2].card.stability - 1e-6);
+  assert.ok(ra.schedule.stability <= rp[3].card.stability + 1e-6);
+  assert.equal(ra.schedule.state, 2);
+
+  // intervalLabel keeps 31 and 38 days distinct
+  assert.equal(intervalLabel(now + 31 * 86400000, now), "31 dagen");
+  assert.equal(intervalLabel(now + 38 * 86400000, now), "38 dagen");
+  assert.equal(intervalLabel(now + 31 * 86400000, now, { short: true }), "31 d");
+});
+
+test("partial review validation, groupStrip segment, and 5-button studyScreen", () => {
+  const s = fixture(),
+    card = s.cards[0],
+    now = Date.now();
+  s.reviews.push({
+    id: "p1",
+    cardId: card.id,
+    time: now,
+    day: "2026-12-26",
+    rating: 2,
+    partial: true,
+    wasNew: true,
+  });
+  validateCollection(s);
+
+  const bad = clone(s);
+  bad.reviews[0].partial = "ja";
+  assert.throws(() => validateCollection(bad));
+
+  const strip = groupStrip(s, { type: "set", id: s.sets[0].id });
+  assert.match(strip, /1 deels/);
+  assert.match(strip, /0 moeilijk/);
+  assert.match(strip, /class="gp"/);
+
+  const sess = {
+    mode: "learn",
+    scope: { type: "set", id: s.sets[0].id },
+    queue: [card.id],
+    total: 1,
+    completed: [],
+    revealed: true,
+    hintUsed: false,
+    introSeen: false,
+    phase: "recall",
+  };
+  const html = studyScreen(s, sess, {
+    button: (l, a, k = "", ex = "") => `<button data-action="${a}" ${ex}>${l}</button>`,
+    scopeTitle: () => "Vak",
+    finishedView: () => "",
+    grading: false,
+  });
+  assert.match(html, /data-rating="partial"/);
+  assert.match(html, /class="tally-partial"/);
+  assert.match(
+    html,
+    /Opnieuw[\s\S]*Moeilijk[\s\S]*Deels[\s\S]*Goed[\s\S]*Makkelijk/,
+  );
+
+  sess.hintUsed = true;
+  const hinted = studyScreen(s, sess, {
+    button: (l, a, k = "", ex = "") => `<button data-action="${a}" ${ex}>${l}</button>`,
+    scopeTitle: () => "Vak",
+    finishedView: () => "",
+    grading: false,
+  });
+  assert.match(hinted, /data-rating="partial" disabled/);
 });

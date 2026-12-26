@@ -655,6 +655,9 @@
 .groups-track .g2 {
   background: var(--rate-hard);
 }
+.groups-track .gp {
+  background: var(--rate-partial);
+}
 .groups-track .g3 {
   background: var(--rate-good);
 }
