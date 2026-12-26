@@ -360,8 +360,8 @@
 .chapter-row {
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 16px 20px;
+  gap: 20px;
+  padding: 18px 24px;
 }
 .chapter-row + .chapter-row {
   border-top: 1px solid var(--border);
@@ -416,19 +416,19 @@
   flex-wrap: wrap;
   gap: 8px;
 }
-/* The single number that asks for action: due reviews. Quiet pill, warm
-   accent so it reads as "something waits", never as an alarm. */
+/* The single number that asks for action: due reviews. Soft indigo pill,
+   calm and airy without harsh wireframe borders. */
 .due-badge {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 7px 2px 5px;
+  padding: 3px 8px 3px 6px;
   border-radius: 999px;
-  background: var(--orange-soft);
-  border: 1px solid var(--orange-border);
-  color: var(--orange);
+  background: var(--accent-soft);
+  border: 0;
+  color: var(--accent);
   font-size: 12px;
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1;
   white-space: nowrap;
 }
@@ -445,7 +445,7 @@
   color: var(--text);
 }
 .chapter-open .due-badge {
-  color: var(--orange);
+  color: var(--accent);
   font-size: 12px;
 }
 .chapter-archive {
@@ -518,6 +518,9 @@
   color: var(--text);
   font-weight: 650;
 }
+.btn.primary {
+  box-shadow: 0 1px 2px color-mix(in srgb, var(--accent) 26%, transparent);
+}
 .chapter-link {
   background: none;
   border: 0;
@@ -529,6 +532,7 @@
   cursor: pointer;
 }
 .chapter-link:hover {
+  color: var(--accent);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -627,22 +631,23 @@
   flex: none;
 }
 .groups {
+  display: block;
   width: 100%;
-  margin-top: 8px;
+  margin-top: 10px;
 }
 .groups-track {
-  height: 8px;
+  height: 5px;
   display: flex;
-  background: var(--border);
-  border-radius: 4px;
+  background: var(--surface-2);
+  border-radius: 999px;
   overflow: hidden;
 }
 .groups-track span {
   height: 100%;
 }
 .groups-track .g0 {
-  background: var(--muted);
-  opacity: 0.45;
+  background: var(--border);
+  opacity: 0.9;
 }
 .groups-track .g1 {
   background: var(--rate-again);

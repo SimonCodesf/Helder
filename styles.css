@@ -3,37 +3,42 @@
    See docs/ONTWERP.md for layout decisions and extension points. */
 :root {
   color-scheme: light dark;
-  /* Monochrome chrome: all UI surfaces, text, links and buttons stay neutral. */
-  --canvas: #f9f8f7;
+  /* Calm neutral surfaces and warm charcoal ink (no harsh jet black). */
+  --canvas: #f8f7f5;
   --surface: #ffffff;
-  --surface-2: #f0efed;
-  --hover: #e8e6e2;
-  --text: #1f1f1e;
-  --muted: #66645e;
-  --border: #dfdeda;
-  --control: #8e8980;
-  /* The only 4 semantic colors in the app: FSRS knowledge ratings. */
+  --surface-2: #f1f0ec;
+  --hover: #e9e7e2;
+  --text: #2b2a27;
+  --muted: #6f6c65;
+  --border: #e6e4df;
+  --control: #9b968e;
+  /* One calm UI accent (deep slate-indigo), distinct from the 4 knowledge colors. */
+  --accent: #4f4cb8;
+  --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --accent-border: color-mix(in srgb, var(--accent) 24%, var(--border));
+  --on-accent: #ffffff;
+  /* The 4 functional FSRS knowledge colors. */
   --rate-again: #d9383a;
   --rate-hard: #d46a14;
   --rate-good: #2574cc;
   --rate-easy: #268c58;
-  /* Neutral aliases so existing components stay calm and monochrome. */
-  --blue: var(--text);
-  --blue-bright: var(--text);
-  --blue-soft: var(--surface-2);
-  --blue-border: var(--border);
-  --on-blue: var(--surface);
-  --green: var(--text);
-  --green-soft: var(--surface-2);
-  --green-border: var(--border);
-  --orange: var(--text);
-  --orange-soft: var(--surface-2);
-  --orange-border: var(--border);
+  /* Shared semantic aliases mapped to the single UI accent. */
+  --blue: var(--accent);
+  --blue-bright: var(--accent);
+  --blue-soft: var(--accent-soft);
+  --blue-border: var(--accent-border);
+  --on-blue: var(--on-accent);
+  --green: var(--accent);
+  --green-soft: var(--accent-soft);
+  --green-border: var(--accent-border);
+  --orange: var(--accent);
+  --orange-soft: var(--accent-soft);
+  --orange-border: var(--accent-border);
   --red: var(--rate-again);
   --red-soft: color-mix(in srgb, var(--rate-again) 10%, var(--surface));
   --red-border: color-mix(in srgb, var(--rate-again) 32%, var(--border));
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 8px 32px rgba(0, 0, 0, 0.08);
-  --radius: 12px;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 8px 28px rgba(0, 0, 0, 0.06);
+  --radius: 14px;
   --sidebar: 244px;
   --bottom-nav-height: calc(72px + env(safe-area-inset-bottom, 0px));
   --study-dock-height: 180px;
@@ -46,14 +51,18 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --canvas: #161615;
-    --surface: #1f1f1e;
-    --surface-2: #2b2b29;
-    --hover: #363634;
-    --text: #f5f5f2;
-    --muted: #b5b2ab;
-    --border: #3e3e3b;
-    --control: #8d8a82;
+    --canvas: #17171a;
+    --surface: #202024;
+    --surface-2: #2b2b31;
+    --hover: #35353d;
+    --text: #f3f2ef;
+    --muted: #b0ada8;
+    --border: #3a3a42;
+    --control: #8b8892;
+    --accent: #9f9df2;
+    --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
+    --accent-border: color-mix(in srgb, var(--accent) 30%, var(--border));
+    --on-accent: #18172b;
     --rate-again: #ff8b85;
     --rate-hard: #f5a65b;
     --rate-good: #7ab8f5;
@@ -63,14 +72,18 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --canvas: #161615;
-  --surface: #1f1f1e;
-  --surface-2: #2b2b29;
-  --hover: #363634;
-  --text: #f5f5f2;
-  --muted: #b5b2ab;
-  --border: #3e3e3b;
-  --control: #8d8a82;
+  --canvas: #17171a;
+  --surface: #202024;
+  --surface-2: #2b2b31;
+  --hover: #35353d;
+  --text: #f3f2ef;
+  --muted: #b0ada8;
+  --border: #3a3a42;
+  --control: #8b8892;
+  --accent: #9f9df2;
+  --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --accent-border: color-mix(in srgb, var(--accent) 30%, var(--border));
+  --on-accent: #18172b;
   --rate-again: #ff8b85;
   --rate-hard: #f5a65b;
   --rate-good: #7ab8f5;
@@ -501,8 +514,9 @@ svg {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px 18px;
-  margin-bottom: 8px;
+  padding: 20px 24px;
+  margin-bottom: 12px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
 }
 .habit-card p {
   margin: 10px 0 0;
@@ -703,7 +717,7 @@ svg {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  margin: 28px 0 16px;
+  margin: 34px 0 14px;
 }
 .section-head h2 {
   font-size: 22px;
@@ -965,27 +979,46 @@ svg {
 .vak-list {
   display: grid;
   gap: 12px;
-  margin-bottom: 8px;
+  margin-bottom: 12px;
 }
 .vak-card {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  flex-direction: column;
+  gap: 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 16px 18px;
+  padding: 20px 24px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.025);
+  transition: border-color 0.15s ease;
+}
+.vak-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+.vak-card > .groups {
+  margin-top: 14px;
+}
+.vak-card:hover {
+  border-color: var(--accent-border);
 }
 .vak-info {
   min-width: 0;
   flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 .vak-info h3 {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 4px 8px;
-  font-size: 17px;
+  gap: 6px 10px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.35;
   margin: 0;
 }
 .vak-info h3 a {
@@ -993,12 +1026,15 @@ svg {
   text-decoration: none;
 }
 .vak-info p {
-  margin: 4px 0 0;
-  font-size: 14px;
+  margin: 2px 0 0;
+  font-size: 13.5px;
+  line-height: 1.45;
   color: var(--muted);
 }
 .vak-card .btn {
   flex-shrink: 0;
+  padding: 10px 18px;
+  border-radius: 10px;
 }
 .vak-done {
   display: inline-flex;
@@ -2339,6 +2375,15 @@ textarea {
     padding: 20px max(16px, env(safe-area-inset-right, 0px))
       calc(var(--bottom-nav-height) + 28px)
       max(16px, env(safe-area-inset-left, 0px));
+  }
+  .vak-card {
+    padding: 16px;
+  }
+  .vak-head {
+    gap: 12px;
+  }
+  .habit-card {
+    padding: 16px;
   }
   .page-head {
     flex-wrap: wrap;

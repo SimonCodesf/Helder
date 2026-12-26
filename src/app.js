@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.63";
-import { icon } from "./icons.js?v=3.1.63";
-import { markdown } from "./markdown.js?v=3.1.63";
+} from "./utils.js?v=3.1.64";
+import { icon } from "./icons.js?v=3.1.64";
+import { markdown } from "./markdown.js?v=3.1.64";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   noteImportKey,
-} from "./parser.js?v=3.1.63";
+} from "./parser.js?v=3.1.64";
 import {
   emptyCollection,
   validateCollection,
@@ -44,21 +44,21 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.63";
+} from "./model.js?v=3.1.64";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.63";
-import { previewRatings, scheduleRating, State } from "./scheduler.js?v=3.1.63";
+} from "./storage.js?v=3.1.64";
+import { previewRatings, scheduleRating, State } from "./scheduler.js?v=3.1.64";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.63";
-import { guideView } from "./guide.js?v=3.1.63";
+} from "./study.js?v=3.1.64";
+import { guideView } from "./guide.js?v=3.1.64";
 import {
   prepareStep,
   startExploration,
@@ -69,26 +69,26 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.63";
+} from "./learning.js?v=3.1.64";
 import {
   chapterLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.63";
-import { studyScreen } from "./study-ui.js?v=3.1.63";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.63";
-import { emailView } from "./email-ui.js?v=3.1.63";
-import { setupSwipe } from "./swipe.js?v=3.1.63";
-import { CloudConnection } from "./cloud.js?v=3.1.63";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.63";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.63";
+} from "./curriculum.js?v=3.1.64";
+import { studyScreen } from "./study-ui.js?v=3.1.64";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.64";
+import { emailView } from "./email-ui.js?v=3.1.64";
+import { setupSwipe } from "./swipe.js?v=3.1.64";
+import { CloudConnection } from "./cloud.js?v=3.1.64";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.64";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.64";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.63";
+} from "./interface.js?v=3.1.64";
 import {
   routeURL,
   route,
@@ -99,7 +99,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.63";
+} from "./app-helpers.js?v=3.1.64";
 import {
   sidebarHTML,
   todayView,
@@ -107,13 +107,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.63";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.63";
+} from "./views.js?v=3.1.64";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.64";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.63";
+} from "./session-store.js?v=3.1.64";
 
 let cloud;
 let state,
@@ -2045,7 +2045,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.63");
+        const response = await fetch("./data/starter.json?v=3.1.64");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {

@@ -1,19 +1,19 @@
-import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.63";
-import { icon } from "./icons.js?v=3.1.63";
+import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.64";
+import { icon } from "./icons.js?v=3.1.64";
 import {
   scopeNotes,
   scopeCards,
   stats,
   folderDescendants,
   lastRatingsByCard,
-} from "./model.js?v=3.1.63";
+} from "./model.js?v=3.1.64";
 import {
   progressFor,
   structureFor,
   archivedChaptersFor,
   levelLabel,
   chapterLabel,
-} from "./curriculum.js?v=3.1.63";
+} from "./curriculum.js?v=3.1.64";
 // Only the number that actually asks for action: terms due for review.
 // Shown as a small pill; the title attribute carries the words.
 const dueBadge = (n) =>
