@@ -1,10 +1,10 @@
-import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.60";
-import { icon } from "./icons.js?v=3.1.60";
-import { markdown } from "./markdown.js?v=3.1.60";
-import { faces, scopeCards } from "./model.js?v=3.1.60";
-import { previewRatings } from "./scheduler.js?v=3.1.60";
-import { currentCardId } from "./study.js?v=3.1.60";
-import { facet } from "./curriculum.js?v=3.1.60";
+import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.61";
+import { icon } from "./icons.js?v=3.1.61";
+import { markdown } from "./markdown.js?v=3.1.61";
+import { faces, scopeCards, lastRatingsByCard } from "./model.js?v=3.1.61";
+import { previewRatings } from "./scheduler.js?v=3.1.61";
+import { currentCardId } from "./study.js?v=3.1.61";
+import { facet } from "./curriculum.js?v=3.1.61";
 export function studyScreen(
   state,
   session,
@@ -77,11 +77,7 @@ export function studyScreen(
         (id) => !revoked.has(id),
       ),
     ),
-      lastRating = new Map();
-    for (const r of state.reviews) {
-      const prev = lastRating.get(r.cardId);
-      if (!prev || r.time >= prev.time) lastRating.set(r.cardId, r);
-    }
+      lastRating = lastRatingsByCard(state);
     let covered = 0,
       inflight = 0;
     const groups = [0, 0, 0, 0, 0];

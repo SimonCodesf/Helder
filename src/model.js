@@ -1,12 +1,12 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.60";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.61";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.60";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.60";
-import { exploredCardIds } from "./learning.js?v=3.1.60";
+} from "./scheduler.js?v=3.1.61";
+import { validateNote, clozeMatches } from "./parser.js?v=3.1.61";
+import { exploredCardIds } from "./learning.js?v=3.1.61";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,
@@ -307,6 +307,46 @@ export function setChapterArchived(state, setId, chapter, archived = true) {
   }
   set.updatedAt = Date.now();
   return archived;
+}
+// Archive or restore every chapter currently used in a set without touching
+// notes, tags, schedules, reviews or manual per-card suspension.
+export function setAllChaptersArchived(state, setId, archived = true) {
+  const set = state.sets.find((s) => s.id === setId);
+  if (!set) throw new Error("De set bestaat niet meer.");
+  const chapters = [
+    ...new Set(
+      state.notes.filter((n) => n.setId === setId).map(noteChapterKey),
+    ),
+  ];
+  set.curriculum ??= {};
+  const previous = set.curriculum.archived
+    ? structuredClone(set.curriculum.archived)
+    : {};
+  if (archived) {
+    set.curriculum.archived ??= {};
+    for (const ch of chapters) {
+      if (["__proto__", "constructor", "prototype"].includes(ch) || ch.length > 100)
+        continue;
+      set.curriculum.archived[ch] = true;
+    }
+  } else if (set.curriculum.archived) {
+    for (const ch of chapters) delete set.curriculum.archived[ch];
+    for (const ch of Object.keys(set.curriculum.archived))
+      delete set.curriculum.archived[ch];
+  }
+  set.updatedAt = Date.now();
+  return { count: chapters.length, previous };
+}
+// Single-pass index of each card's most recent active FSRS rating.
+// Inactive parallel-conflict reviews are always skipped.
+export function lastRatingsByCard(state) {
+  const last = new Map();
+  for (const r of state.reviews ?? []) {
+    if (r?.inactive) continue;
+    const prev = last.get(r.cardId);
+    if (!prev || r.time >= prev.time) last.set(r.cardId, r);
+  }
+  return last;
 }
 export function scopeNotes(state, scope = { type: "all" }) {
   let notes = state.notes;

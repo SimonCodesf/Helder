@@ -1,18 +1,19 @@
-import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.60";
-import { icon } from "./icons.js?v=3.1.60";
+import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.61";
+import { icon } from "./icons.js?v=3.1.61";
 import {
   scopeNotes,
   scopeCards,
   stats,
   folderDescendants,
-} from "./model.js?v=3.1.60";
+  lastRatingsByCard,
+} from "./model.js?v=3.1.61";
 import {
   progressFor,
   structureFor,
   archivedChaptersFor,
   levelLabel,
   chapterLabel,
-} from "./curriculum.js?v=3.1.60";
+} from "./curriculum.js?v=3.1.61";
 // Only the number that actually asks for action: terms due for review.
 // Shown as a small pill; the title attribute carries the words.
 const dueBadge = (n) =>
@@ -32,7 +33,8 @@ export function courseStructure(state, set, ui, button, actionScope) {
     return "";
   const baseScope = { ...scope, level: ui.level };
   const notes = scopeNotes(state, baseScope),
-    chapters = structureFor(state, baseScope).chapters;
+    chapters = structureFor(state, baseScope).chapters,
+    ratings = lastRatingsByCard(state);
   const activeRows = [
     ...chapters,
     ...(notes.some((n) => !n.tags.some((t) => t.startsWith("hoofdstuk::")))
@@ -48,7 +50,7 @@ export function courseStructure(state, set, ui, button, actionScope) {
               s = stats(state, sc),
               open = s.due + s.newToday + s.learning;
             const idx = `<span class="level-index">${String(index + 1).padStart(2, "0")}</span>`;
-            return `<article class="level-card ${ui.level === value ? "selected" : ""}">${idx}<button class="level-main" data-action="select-level" data-level="${e(value)}" aria-pressed="${ui.level === value}" aria-label="${e(levelLabel(set, value))} filteren"><span class="level-heading"><span class="level-title">${e(levelLabel(set, value))}</span>${dueBadge(s.due)}</span>${groupStrip(state, sc)}</button>${open ? `<button class="icon-button level-play" data-action="start-learn" ${actionScope({ ...scope, level: value })} aria-label="${e(levelLabel(set, value))} leren">${icon("play")}</button>` : ""}</article>`;
+            return `<article class="level-card ${ui.level === value ? "selected" : ""}">${idx}<button class="level-main" data-action="select-level" data-level="${e(value)}" aria-pressed="${ui.level === value}" aria-label="${e(levelLabel(set, value))} filteren"><span class="level-heading"><span class="level-title">${e(levelLabel(set, value))}</span>${dueBadge(s.due)}</span>${groupStrip(state, sc, ratings)}</button>${open ? `<button class="icon-button level-play" data-action="start-learn" ${actionScope({ ...scope, level: value })} aria-label="${e(levelLabel(set, value))} leren">${icon("play")}</button>` : ""}</article>`;
           })
           .join(
             "",
@@ -63,7 +65,7 @@ export function courseStructure(state, set, ui, button, actionScope) {
       const sc = { ...baseScope, chapter: value },
         st = stats(state, sc),
         label = chapterLabel(set, value === "__none" ? "" : value);
-      return `<article class="chapter-row"><div class="chapter-symbol">${icon("book")}</div><button class="chapter-open" data-action="select-chapter" data-chapter="${e(value)}"><span class="chapter-title"><strong>${e(label)}</strong>${dueBadge(st.due)}</span>${groupStrip(state, sc)}</button>${button("Leren", "start-learn", "chapter-learn", actionScope(sc) + ` aria-label="${e(label)} leren"`, "play")}<button class="icon-button chapter-archive" data-action="archive-chapter" data-id="${e(set.id)}" data-chapter="${e(value)}" aria-label="${e(label)} archiveren" title="Hoofdstuk archiveren">${icon("archive")}</button><button class="icon-button chapter-chevron" data-action="select-chapter" data-chapter="${e(value)}" aria-label="${e(label)} bekijken">${icon("chevron")}</button></article>`;
+      return `<article class="chapter-row"><div class="chapter-symbol">${icon("book")}</div><button class="chapter-open" data-action="select-chapter" data-chapter="${e(value)}"><span class="chapter-title"><strong>${e(label)}</strong>${dueBadge(st.due)}</span>${groupStrip(state, sc, ratings)}</button>${button("Leren", "start-learn", "chapter-learn", actionScope(sc) + ` aria-label="${e(label)} leren"`, "play")}<button class="icon-button chapter-archive" data-action="archive-chapter" data-id="${e(set.id)}" data-chapter="${e(value)}" aria-label="${e(label)} archiveren" title="Hoofdstuk archiveren">${icon("archive")}</button><button class="icon-button chapter-chevron" data-action="select-chapter" data-chapter="${e(value)}" aria-label="${e(label)} bekijken">${icon("chevron")}</button></article>`;
     })
     .join("")}</div>`
       : ""
@@ -83,16 +85,12 @@ export function courseStructure(state, set, ui, button, actionScope) {
   </section>`;
 }
 
-export function groupStrip(state, scope) {
+export function groupStrip(state, scope, ratings = null) {
   // One segment per term, colored by status: gray without a rating, then
   // the last FSRS rating. A fully green bar means everything is Makkelijk.
   const cards = scopeCards(state, scope);
   if (!cards.length) return "";
-  const last = new Map();
-  for (const r of state.reviews) {
-    const prev = last.get(r.cardId);
-    if (!prev || r.time >= prev.time) last.set(r.cardId, r);
-  }
+  const last = ratings ?? lastRatingsByCard(state);
   const counts = [0, 0, 0, 0, 0];
   for (const c of cards) {
     const l = last.get(c.id);

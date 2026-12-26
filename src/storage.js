@@ -1,4 +1,4 @@
-import { clone } from "./utils.js?v=3.1.60";
+import { clone } from "./utils.js?v=3.1.61";
 // Atomic snapshot persistence. IndexedDB also works offline and avoids localStorage's small quota.
 const DB_NAME = "helder-v1";
 let dbPromise;
@@ -37,7 +37,11 @@ export class ConflictError extends Error {
     this.name = "ConflictError";
   }
 }
-export async function saveCollection(value, expectedRevision) {
+export async function saveCollection(
+  value,
+  expectedRevision,
+  { cloned = false } = {},
+) {
   const db = await openDB();
   return new Promise((resolve, reject) => {
     const tx = db.transaction("state", "readwrite"),
@@ -50,7 +54,7 @@ export async function saveCollection(value, expectedRevision) {
         tx.abort();
         return;
       }
-      store.put(clone(value), "collection");
+      store.put(cloned ? value : clone(value), "collection");
     };
     tx.oncomplete = () => resolve(value);
     tx.onerror = () => reject(tx.error ?? new Error("Opslaan mislukt."));

@@ -1,5 +1,5 @@
-import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.60";
-import { SyncEngine } from "./sync-core.js?v=3.1.60";
+import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.61";
+import { SyncEngine } from "./sync-core.js?v=3.1.61";
 export function validateCloudConfig(config) {
   if (!config?.supabaseUrl && !config?.publishableKey) return null;
   let url;
@@ -118,7 +118,7 @@ export class CloudConnection {
         );
         return;
       }
-      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.60");
+      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.61");
       const storage = {
         getItem: (key) => getDeviceValue("oauth:" + key),
         setItem: (key, value) => setDeviceValue("oauth:" + key, value),
@@ -261,9 +261,10 @@ export class CloudConnection {
       captcha_failed:
         "Dit project vereist een aanvullende browsercontrole. Die moet eerst in de aanmeldinterface worden gekoppeld.",
     };
+    const detail = [error?.code, error?.status].filter(Boolean).join(" · ");
     return new Error(
       messages[error?.code] ||
-        "Aanmelden of mail versturen mislukt. Controleer de verbinding en de Auth/SMTP-instellingen van het project.",
+        `Aanmelden of mail versturen mislukt. Controleer de verbinding en de Auth/SMTP-instellingen van het project.${detail ? ` (${detail})` : ""}`,
     );
   }
   async emailAuth(mode, email, password) {

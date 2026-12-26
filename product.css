@@ -503,6 +503,12 @@
 .archived-list {
   opacity: 0.9;
 }
+.archived-sets-section {
+  margin-top: 28px;
+}
+.archived-sets-grid {
+  opacity: 0.88;
+}
 .archived-row .chapter-open strong {
   color: var(--muted);
 }

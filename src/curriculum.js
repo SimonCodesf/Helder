@@ -4,8 +4,8 @@ import {
   stats,
   isChapterArchived,
   noteChapterKey,
-} from "./model.js?v=3.1.60";
-import { evidenceState } from "./learning.js?v=3.1.60";
+} from "./model.js?v=3.1.61";
+import { evidenceState } from "./learning.js?v=3.1.61";
 export function facet(note, prefix) {
   return (
     note.tags
@@ -107,7 +107,12 @@ export function lastActive(state, scope) {
   const ids = new Set(scopeCards(state, scope).map((c) => c.id));
   let latest = 0;
   for (const r of state.reviews ?? []) {
-    if (Number.isFinite(r?.time) && r.time > latest && ids.has(r.cardId))
+    if (
+      !r?.inactive &&
+      Number.isFinite(r?.time) &&
+      r.time > latest &&
+      ids.has(r.cardId)
+    )
       latest = r.time;
   }
   for (const a of state.activities ?? []) {

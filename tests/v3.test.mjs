@@ -6,7 +6,9 @@ import {
   newSet,
   upsertNote,
   setChapterArchived,
+  setAllChaptersArchived,
   isChapterArchived,
+  lastRatingsByCard,
   stats,
   queueFor,
   scopeNotes,
@@ -23,8 +25,9 @@ import {
   labelText,
   resumeLevel,
   resumeChapter,
+  lastActive,
 } from "../src/curriculum.js";
-import { courseStructure } from "../src/curriculum-ui.js";
+import { courseStructure, groupStrip } from "../src/curriculum-ui.js";
 import { prepareStep, evidenceState } from "../src/learning.js";
 import { createSession } from "../src/study.js";
 import {
@@ -655,4 +658,83 @@ test("Concurrent archive and unarchive of different chapters merge cleanly", () 
   assert.equal(m.conflicts.length, 0);
   assert.equal(isChapterArchived(m.collection.sets[0], "H1"), false);
   assert.equal(isChapterArchived(m.collection.sets[0], "H2"), true);
+});
+
+test("Inactive parallel reviews are ignored by lastRatingsByCard, groupStrip and lastActive", () => {
+  const s = fixture(),
+    card = s.cards[0],
+    now = Date.now();
+  s.reviews.push(
+    {
+      id: "active-good",
+      cardId: card.id,
+      time: now - 5000,
+      day: "2026-10-01",
+      rating: 3,
+      wasNew: false,
+    },
+    {
+      id: "inactive-again",
+      cardId: card.id,
+      time: now - 1000,
+      day: "2026-10-02",
+      rating: 1,
+      wasNew: false,
+      inactive: true,
+    },
+  );
+  const last = lastRatingsByCard(s);
+  assert.equal(last.get(card.id).id, "active-good");
+  assert.equal(last.get(card.id).rating, 3);
+  assert.equal(lastActive(s, { type: "set", id: s.sets[0].id }), now - 5000);
+  const strip = groupStrip(s, { type: "set", id: s.sets[0].id }, last);
+  assert.match(strip, /1 goed/);
+  assert.match(strip, /0 opnieuw/);
+});
+
+test("setAllChaptersArchived archives and restores every chapter without touching data or suspension", () => {
+  const s = emptyCollection(),
+    set = newSet(s, { title: "Vak" });
+  const n1 = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Vraag 1",
+    back: "A1",
+    tags: ["hoofdstuk::H1"],
+  });
+  upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Vraag 2",
+    back: "A2",
+    tags: [],
+  });
+  const c1 = s.cards.find((c) => c.noteId === n1.id);
+  c1.suspended = true;
+  const archived = setAllChaptersArchived(s, set.id, true);
+  assert.equal(archived.count, 2);
+  assert.equal(scopeNotes(s, { type: "set", id: set.id }).length, 0);
+  assert.equal(s.notes.length, 2);
+  assert.equal(c1.suspended, true);
+  setAllChaptersArchived(s, set.id, false);
+  assert.equal(scopeNotes(s, { type: "set", id: set.id }).length, 2);
+  assert.equal(c1.suspended, true);
+  validateCollection(s);
+});
+
+test("Compact review entries without log/previous pass validation", () => {
+  const s = fixture(),
+    card = s.cards[0];
+  s.reviews.push({
+    id: "compact-1",
+    cardId: card.id,
+    time: Date.now(),
+    day: "2026-12-26",
+    rating: 3,
+    wasNew: true,
+    hintUsed: false,
+    assisted: false,
+    form: "recall",
+    retention: 0.9,
+    ms: 1200,
+  });
+  assert.equal(validateCollection(s).reviews.length, 1);
 });
