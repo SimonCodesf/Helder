@@ -5,19 +5,26 @@ import {
   emptyCollection,
   newSet,
   upsertNote,
+  setChapterArchived,
+  isChapterArchived,
   stats,
   queueFor,
   scopeNotes,
+  scopeCards,
   validateCollection,
 } from "../src/model.js";
 import { parseImport, toMarkdown, validateNote } from "../src/parser.js";
 import {
   progressFor,
+  structureFor,
+  archivedChaptersFor,
+  archivedNoteCount,
   labelMap,
   labelText,
   resumeLevel,
   resumeChapter,
 } from "../src/curriculum.js";
+import { courseStructure } from "../src/curriculum-ui.js";
 import { prepareStep, evidenceState } from "../src/learning.js";
 import { createSession } from "../src/study.js";
 import {
@@ -518,4 +525,134 @@ test("Resume follows most recent activity, not biggest pile", () => {
   );
   assert.equal(resumeLevel(s, set), "2");
   assert.equal(resumeChapter(s, set, "").chapter, "H9");
+});
+
+test("Archiving a chapter hides it everywhere without losing data or suspension state", () => {
+  const s = emptyCollection(),
+    set = newSet(s, {
+      title: "Vak",
+      curriculum: { chapters: { H1: "Inleiding", H2: "Vervolg" } },
+    });
+  const n1 = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Vraag 1",
+    back: "Antwoord 1",
+    tags: ["niveau::1", "hoofdstuk::H1", "thema"],
+  });
+  const n2 = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Vraag 2",
+    back: "Antwoord 2",
+    tags: ["niveau::2", "hoofdstuk::H2", "thema"],
+  });
+  const c1 = s.cards.find((c) => c.noteId === n1.id);
+  c1.suspended = true;
+  c1.schedule.state = 2;
+  c1.schedule.reps = 3;
+  c1.schedule.lapses = 4;
+  c1.schedule.due = Date.now() - 1000;
+  s.reviews.push({
+    id: "r1",
+    cardId: c1.id,
+    time: Date.now() - 1000,
+    rating: 3,
+    day: "2026-10-01",
+  });
+
+  setChapterArchived(s, set.id, "H1", true);
+  assert.equal(isChapterArchived(set, "H1"), true);
+  assert.equal(isChapterArchived(set, "H2"), false);
+
+  // Active views exclude archived chapter
+  assert.equal(scopeNotes(s, { type: "all" }).length, 1);
+  assert.equal(scopeNotes(s, { type: "set", id: set.id }).length, 1);
+  assert.equal(scopeNotes(s, { type: "tag", id: "thema" }).length, 1);
+  assert.equal(scopeNotes(s, { type: "difficult" }).length, 0);
+  assert.equal(stats(s, { type: "set", id: set.id }).total, 1);
+  assert.equal(queueFor(s, { type: "set", id: set.id }).length, 1);
+  assert.deepEqual(structureFor(s, { type: "set", id: set.id }).chapters, ["H2"]);
+  assert.equal(resumeLevel(s, set), "2");
+  assert.equal(resumeChapter(s, set, "").chapter, "H2");
+
+  // Explicit chapter access and labelText still see archived chapters
+  assert.equal(
+    scopeNotes(s, { type: "set", id: set.id, chapter: "H1" }).length,
+    1,
+  );
+  assert.equal(
+    scopeCards(s, { type: "set", id: set.id, chapter: "H1" }).length,
+    1,
+  );
+  assert.match(labelText(s, set, "chapters"), /H1 = Inleiding/);
+  assert.deepEqual(archivedChaptersFor(s, set), ["H1"]);
+  assert.equal(archivedNoteCount(s, set), 1);
+
+  // All data and manual suspension survive archive + restore
+  assert.equal(s.notes.length, 2);
+  assert.equal(s.reviews.length, 1);
+  assert.equal(c1.suspended, true);
+  setChapterArchived(s, set.id, "H1", false);
+  assert.equal(scopeNotes(s, { type: "set", id: set.id }).length, 2);
+  assert.equal(c1.suspended, true);
+  assert.equal(c1.schedule.reps, 3);
+  assert.deepEqual(archivedChaptersFor(s, set), []);
+});
+
+test("Archiving ungrouped cards (__none) and validation rules work", () => {
+  const s = emptyCollection(),
+    set = newSet(s, { title: "Vak" });
+  upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Losse vraag",
+    back: "Los antwoord",
+    tags: [],
+  });
+  setChapterArchived(s, set.id, "__none", true);
+  assert.equal(scopeNotes(s, { type: "set", id: set.id }).length, 0);
+  assert.equal(
+    scopeNotes(s, { type: "set", id: set.id, chapter: "__none" }).length,
+    1,
+  );
+  assert.deepEqual(archivedChaptersFor(s, set), ["__none"]);
+  validateCollection(s);
+
+  const html = courseStructure(
+    s,
+    set,
+    { level: "" },
+    (label, action, cls = "", extra = "") =>
+      `<button class="${cls}" data-action="${action}" ${extra}>${label}</button>`,
+    (sc) => `data-chapter="${sc.chapter ?? ""}"`,
+  );
+  assert.match(html, /class="archived-section" open/);
+  assert.match(html, /data-action="unarchive-chapter"/);
+  assert.match(html, /Zonder hoofdstuk/);
+
+  assert.throws(() => setChapterArchived(s, set.id, "__proto__", true));
+  const bad = clone(s);
+  bad.sets[0].curriculum.archived = { H1: "yes" };
+  assert.throws(() => validateCollection(bad));
+  const badProto = clone(s);
+  badProto.sets[0].curriculum.archived = JSON.parse('{"__proto__":true}');
+  assert.throws(() => validateCollection(badProto));
+});
+
+test("Concurrent archive and unarchive of different chapters merge cleanly", () => {
+  const b = fixture(),
+    setId = b.sets[0].id;
+  upsertNote(b, setId, {
+    kind: "basic",
+    front: "Tweede",
+    back: "B",
+    tags: ["hoofdstuk::H2"],
+  });
+  setChapterArchived(b, setId, "H1", true);
+  const l = clone(b),
+    r = clone(b);
+  setChapterArchived(l, setId, "H1", false);
+  setChapterArchived(r, setId, "H2", true);
+  const m = mergeCollections(b, l, r);
+  assert.equal(m.conflicts.length, 0);
+  assert.equal(isChapterArchived(m.collection.sets[0], "H1"), false);
+  assert.equal(isChapterArchived(m.collection.sets[0], "H2"), true);
 });

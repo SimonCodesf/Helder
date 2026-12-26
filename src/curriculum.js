@@ -1,5 +1,11 @@
-import { scopeNotes, scopeCards, stats } from "./model.js?v=3.1.59";
-import { evidenceState } from "./learning.js?v=3.1.59";
+import {
+  scopeNotes,
+  scopeCards,
+  stats,
+  isChapterArchived,
+  noteChapterKey,
+} from "./model.js?v=3.1.60";
+import { evidenceState } from "./learning.js?v=3.1.60";
 export function facet(note, prefix) {
   return (
     note.tags
@@ -37,6 +43,19 @@ export function structureFor(state, scope) {
     ungrouped: notes.filter((n) => !facet(n, "hoofdstuk")).length,
   };
 }
+export function archivedChaptersFor(state, set) {
+  if (!set?.curriculum?.archived) return [];
+  const notes = state.notes.filter((n) => n.setId === set.id);
+  const values = facetValues(notes, "hoofdstuk");
+  if (notes.some((n) => !facet(n, "hoofdstuk"))) values.push("__none");
+  return values.filter((v) => isChapterArchived(set, v));
+}
+export function archivedNoteCount(state, set) {
+  if (!set?.curriculum?.archived) return 0;
+  return state.notes.filter(
+    (n) => n.setId === set.id && isChapterArchived(set, noteChapterKey(n)),
+  ).length;
+}
 export function labelMap(text) {
   const result = Object.create(null);
   for (const line of String(text)
@@ -71,7 +90,7 @@ export function labelText(state, set, kind) {
   const prefix = kind === "levels" ? "niveau" : "hoofdstuk",
     label = kind === "levels" ? levelLabel : chapterLabel,
     values = facetValues(
-      scopeNotes(state, { type: "set", id: set.id }),
+      scopeNotes(state, { type: "set", id: set.id, includeArchived: true }),
       prefix,
     ),
     custom = set.curriculum?.[kind] ?? {},

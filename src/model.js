@@ -1,12 +1,12 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.59";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.60";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.59";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.59";
-import { exploredCardIds } from "./learning.js?v=3.1.59";
+} from "./scheduler.js?v=3.1.60";
+import { validateNote, clozeMatches } from "./parser.js?v=3.1.60";
+import { exploredCardIds } from "./learning.js?v=3.1.60";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,
@@ -96,6 +96,18 @@ function validateCurriculum(curriculum) {
       )
     )
       throw new Error("Ongeldige niveau- of hoofdstuknamen.");
+  const archived = curriculum.archived ?? {};
+  if (
+    typeof archived !== "object" ||
+    Array.isArray(archived) ||
+    Object.entries(archived).some(
+      ([key, value]) =>
+        ["__proto__", "constructor", "prototype"].includes(key) ||
+        typeof value !== "boolean" ||
+        key.length > 100,
+    )
+  )
+    throw new Error("Ongeldige gearchiveerde hoofdstukken.");
 }
 export function newSet(
   state,
@@ -268,6 +280,34 @@ export function resetSet(state, setId) {
   if (set) set.updatedAt = Date.now();
   return ids.size;
 }
+export function noteChapterKey(note) {
+  const tag = note.tags.find((t) => t.startsWith("hoofdstuk::"));
+  return tag ? tag.slice(11) : "__none";
+}
+export function isChapterArchived(set, chapter) {
+  return set?.curriculum?.archived?.[chapter || "__none"] === true;
+}
+// Archive or restore one chapter inside a set without touching notes, tags,
+// card schedules, reviews or manual per-card suspension.
+export function setChapterArchived(state, setId, chapter, archived = true) {
+  const set = state.sets.find((s) => s.id === setId);
+  if (!set) throw new Error("De set bestaat niet meer.");
+  const key = chapter || "__none";
+  if (
+    ["__proto__", "constructor", "prototype"].includes(key) ||
+    key.length > 100
+  )
+    throw new Error("Ongeldig hoofdstuk.");
+  set.curriculum ??= {};
+  if (archived) {
+    set.curriculum.archived ??= {};
+    set.curriculum.archived[key] = true;
+  } else if (set.curriculum.archived) {
+    delete set.curriculum.archived[key];
+  }
+  set.updatedAt = Date.now();
+  return archived;
+}
 export function scopeNotes(state, scope = { type: "all" }) {
   let notes = state.notes;
   if (scope.type === "set") notes = notes.filter((n) => n.setId === scope.id);
@@ -277,6 +317,19 @@ export function scopeNotes(state, scope = { type: "all" }) {
         state.sets.filter((s) => folders.has(s.folderId)).map((s) => s.id),
       );
     notes = notes.filter((n) => sets.has(n.setId));
+  }
+  if (!scope.chapter && !scope.includeArchived) {
+    const archivedBySet = new Map();
+    for (const s of state.sets) {
+      const a = s.curriculum?.archived;
+      if (a && Object.values(a).some(Boolean)) archivedBySet.set(s.id, a);
+    }
+    if (archivedBySet.size) {
+      notes = notes.filter((n) => {
+        const a = archivedBySet.get(n.setId);
+        return !a || a[noteChapterKey(n)] !== true;
+      });
+    }
   }
   if (scope.type === "difficult") {
     const ids = new Set(
