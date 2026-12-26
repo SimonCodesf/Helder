@@ -12,8 +12,8 @@
   --muted: #6f6c65;
   --border: #e6e4df;
   --control: #9b968e;
-  /* One calm UI accent (deep slate-indigo), distinct from the 4 knowledge colors. */
-  --accent: #4f4cb8;
+  /* One calm UI accent: same blue as "Goed" for a cleaner, unified palette. */
+  --accent: #2574cc;
   --accent-soft: color-mix(in srgb, var(--accent) 9%, var(--surface));
   --accent-border: color-mix(in srgb, var(--accent) 24%, var(--border));
   --on-accent: #ffffff;
@@ -59,10 +59,10 @@
     --muted: #b0ada8;
     --border: #3a3a42;
     --control: #8b8892;
-    --accent: #9f9df2;
+    --accent: #7ab8f5;
     --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
     --accent-border: color-mix(in srgb, var(--accent) 30%, var(--border));
-    --on-accent: #18172b;
+    --on-accent: #122031;
     --rate-again: #ff8b85;
     --rate-hard: #f5a65b;
     --rate-good: #7ab8f5;
@@ -80,10 +80,10 @@
   --muted: #b0ada8;
   --border: #3a3a42;
   --control: #8b8892;
-  --accent: #9f9df2;
+  --accent: #7ab8f5;
   --accent-soft: color-mix(in srgb, var(--accent) 14%, var(--surface));
   --accent-border: color-mix(in srgb, var(--accent) 30%, var(--border));
-  --on-accent: #18172b;
+  --on-accent: #122031;
   --rate-again: #ff8b85;
   --rate-hard: #f5a65b;
   --rate-good: #7ab8f5;
