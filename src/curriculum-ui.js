@@ -1,25 +1,38 @@
-import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.67";
-import { icon } from "./icons.js?v=3.1.67";
+import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.68";
+import { icon } from "./icons.js?v=3.1.68";
 import {
   scopeNotes,
   scopeCards,
   stats,
   folderDescendants,
   lastRatingsByCard,
-} from "./model.js?v=3.1.67";
+  deadlineFor,
+  deadlinePace,
+  deadlineLabel,
+} from "./model.js?v=3.1.68";
 import {
   progressFor,
   structureFor,
   archivedChaptersFor,
   levelLabel,
   chapterLabel,
-} from "./curriculum.js?v=3.1.67";
+} from "./curriculum.js?v=3.1.68";
 // Only the number that actually asks for action: terms due for review.
 // Shown as a small pill; the title attribute carries the words.
 const dueBadge = (n) =>
   n
     ? `<span class="due-badge" title="${n} te herhalen">${icon("refresh")}<b>${n}</b></span>`
     : "";
+const deadlineBadge = (state, scope, dateStr) => {
+  if (!dateStr) return "";
+  const pace = deadlinePace(state, scope, dateStr);
+  if (!pace) return "";
+  const label = deadlineLabel(dateStr);
+  const title = pace.expired
+    ? `Deadline verlopen (${dateStr})`
+    : `Deadline ${dateStr} · nog ${pace.days === 0 ? "vandaag" : pace.days === 1 ? "1 dag" : `${pace.days} dagen`} · ${pace.newNotes} nieuw, ${pace.dueNotes} te herhalen${pace.pastDeadline ? `, ${pace.pastDeadline} na deadline` : ""}`;
+  return `<span class="deadline-badge${pace.expired ? " expired" : ""}" title="${e(title)}">${icon("today")}<b>${e(label)}</b>${!pace.expired && pace.perDay > 0 ? `<span>· ${pace.perDay}/dag</span>` : ""}</span>`;
+};
 
 export function progressStrip(state, scope, { labels = true } = {}) {
   const p = progressFor(state, scope);
@@ -48,9 +61,10 @@ export function courseStructure(state, set, ui, button, actionScope) {
           .map((value, index) => {
             const sc = { ...scope, level: value },
               s = stats(state, sc),
-              open = s.due + s.newToday + s.learning;
+              open = s.due + s.newToday + s.learning,
+              dl = deadlineFor(set, { level: value });
             const idx = `<span class="level-index">${String(index + 1).padStart(2, "0")}</span>`;
-            return `<article class="level-card ${ui.level === value ? "selected" : ""}">${idx}<button class="level-main" data-action="select-level" data-level="${e(value)}" aria-pressed="${ui.level === value}" aria-label="${e(levelLabel(set, value))} filteren"><span class="level-heading"><span class="level-title">${e(levelLabel(set, value))}</span>${dueBadge(s.due)}</span>${groupStrip(state, sc, ratings)}</button>${open ? `<button class="icon-button level-play" data-action="start-learn" ${actionScope({ ...scope, level: value })} aria-label="${e(levelLabel(set, value))} leren">${icon("play")}</button>` : ""}</article>`;
+            return `<article class="level-card ${ui.level === value ? "selected" : ""}">${idx}<button class="level-main" data-action="select-level" data-level="${e(value)}" aria-pressed="${ui.level === value}" aria-label="${e(levelLabel(set, value))} filteren"><span class="level-heading"><span class="level-title">${e(levelLabel(set, value))}</span>${dueBadge(s.due)}${deadlineBadge(state, sc, dl)}</span>${groupStrip(state, sc, ratings)}</button><button class="icon-button row-deadline" data-action="edit-deadline" data-id="${e(set.id)}" data-kind="levels" data-key="${e(value)}" aria-label="Deadline voor ${e(levelLabel(set, value))}" title="${dl ? `Deadline: ${dl}` : "Deadline instellen"}">${icon("today")}</button>${open ? `<button class="icon-button level-play" data-action="start-learn" ${actionScope({ ...scope, level: value })} aria-label="${e(levelLabel(set, value))} leren">${icon("play")}</button>` : ""}</article>`;
           })
           .join(
             "",
@@ -64,8 +78,9 @@ export function courseStructure(state, set, ui, button, actionScope) {
     .map((value) => {
       const sc = { ...baseScope, chapter: value },
         st = stats(state, sc),
-        label = chapterLabel(set, value === "__none" ? "" : value);
-      return `<article class="chapter-row"><div class="chapter-symbol">${icon("book")}</div><button class="chapter-open" data-action="select-chapter" data-chapter="${e(value)}"><span class="chapter-title"><strong>${e(label)}</strong>${dueBadge(st.due)}</span>${groupStrip(state, sc, ratings)}</button>${button("Leren", "start-learn", "chapter-learn", actionScope(sc) + ` aria-label="${e(label)} leren"`, "play")}<button class="icon-button chapter-archive" data-action="archive-chapter" data-id="${e(set.id)}" data-chapter="${e(value)}" aria-label="${e(label)} archiveren" title="Hoofdstuk archiveren">${icon("archive")}</button><button class="icon-button chapter-chevron" data-action="select-chapter" data-chapter="${e(value)}" aria-label="${e(label)} bekijken">${icon("chevron")}</button></article>`;
+        label = chapterLabel(set, value === "__none" ? "" : value),
+        dl = deadlineFor(set, { level: ui.level, chapter: value });
+      return `<article class="chapter-row"><div class="chapter-symbol">${icon("book")}</div><button class="chapter-open" data-action="select-chapter" data-chapter="${e(value)}"><span class="chapter-title"><strong>${e(label)}</strong>${dueBadge(st.due)}${deadlineBadge(state, sc, dl)}</span>${groupStrip(state, sc, ratings)}</button>${button("Leren", "start-learn", "chapter-learn", actionScope(sc) + ` aria-label="${e(label)} leren"`, "play")}<button class="icon-button row-deadline" data-action="edit-deadline" data-id="${e(set.id)}" data-kind="chapters" data-key="${e(value)}" aria-label="Deadline voor ${e(label)}" title="${dl ? `Deadline: ${dl}` : "Deadline instellen"}">${icon("today")}</button><button class="icon-button chapter-archive" data-action="archive-chapter" data-id="${e(set.id)}" data-chapter="${e(value)}" aria-label="${e(label)} archiveren" title="Hoofdstuk archiveren">${icon("archive")}</button><button class="icon-button chapter-chevron" data-action="select-chapter" data-chapter="${e(value)}" aria-label="${e(label)} bekijken">${icon("chevron")}</button></article>`;
     })
     .join("")}</div>`
       : ""

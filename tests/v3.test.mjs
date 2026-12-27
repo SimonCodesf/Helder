@@ -8,6 +8,11 @@ import {
   setChapterArchived,
   setAllChaptersArchived,
   isChapterArchived,
+  setDeadline,
+  noteDeadline,
+  clampDueToDeadline,
+  deadlinePace,
+  deadlineCutoff,
   lastRatingsByCard,
   reviewForecast,
   stats,
@@ -921,4 +926,129 @@ test("partial review validation, groupStrip segment, and 5-button studyScreen", 
     grading: false,
   });
   assert.match(hinted, /data-rating="partial" disabled/);
+});
+
+test("Deadlines validate, clamp due dates, compute daily pace, and order exam queue weakest-first", () => {
+  const s = emptyCollection(),
+    set = newSet(s, { title: "Vak" }),
+    now = new Date(2026, 11, 27, 10, 0, 0).getTime();
+  const nNew = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Nieuw",
+    back: "N",
+    tags: ["niveau::1", "hoofdstuk::H1"],
+  });
+  const nDueWeak = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Zwak due",
+    back: "Z",
+    tags: ["niveau::1", "hoofdstuk::H1"],
+  });
+  const nPastWeak = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Na examen zwak",
+    back: "PW",
+    tags: ["niveau::1", "hoofdstuk::H1"],
+  });
+  const nPastStrong = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Na examen sterk",
+    back: "PS",
+    tags: ["niveau::1", "hoofdstuk::H1"],
+  });
+  const nArchived = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Archief",
+    back: "A",
+    tags: ["niveau::1", "hoofdstuk::H2"],
+  });
+
+  const c = (note) => s.cards.find((x) => x.noteId === note.id);
+  c(nDueWeak).schedule = {
+    state: 2,
+    due: now - 3600000,
+    last_review: now - 10 * 86400000,
+    stability: 5,
+    difficulty: 7,
+    elapsed_days: 10,
+    scheduled_days: 8,
+    reps: 3,
+    lapses: 1,
+    learning_steps: 0,
+  };
+  c(nPastWeak).schedule = {
+    state: 2,
+    due: now + 30 * 86400000,
+    last_review: now - 5 * 86400000,
+    stability: 6,
+    difficulty: 6,
+    elapsed_days: 5,
+    scheduled_days: 35,
+    reps: 3,
+    lapses: 0,
+    learning_steps: 0,
+  };
+  c(nPastStrong).schedule = {
+    state: 2,
+    due: now + 45 * 86400000,
+    last_review: now - 1 * 86400000,
+    stability: 60,
+    difficulty: 2,
+    elapsed_days: 1,
+    scheduled_days: 46,
+    reps: 6,
+    lapses: 0,
+    learning_steps: 0,
+  };
+
+  setChapterArchived(s, set.id, "H2", true);
+  setDeadline(s, set.id, "levels", "1", "2027-01-06"); // 10 days from 2026-12-27
+  setDeadline(s, set.id, "chapters", "H1", "2027-01-06");
+  assert.equal(noteDeadline(set, nNew), "2027-01-06");
+  assert.equal(noteDeadline(set, nArchived), "2027-01-06"); // inherits level deadline; excluded by archive filter
+  validateCollection(s);
+
+  assert.throws(() => setDeadline(s, set.id, "levels", "1", "06-01-2027"));
+  assert.throws(() => setDeadline(s, set.id, "levels", "__proto__", "2027-01-06"));
+  const bad = clone(s);
+  bad.sets[0].curriculum.deadlines.levels["1"] = "invalid";
+  assert.throws(() => validateCollection(bad));
+
+  // clampDueToDeadline pulls a future due date back to end of day before exam
+  const clamped = clampDueToDeadline(c(nPastStrong).schedule, "2027-01-06", now);
+  assert.equal(clamped.due, deadlineCutoff("2027-01-06"));
+  assert.ok(clamped.scheduled_days <= 10);
+
+  // Expired deadline leaves schedules alone
+  const exp = clampDueToDeadline(c(nPastStrong).schedule, "2026-12-20", now);
+  assert.equal(exp.due, c(nPastStrong).schedule.due);
+
+  // Daily pace excludes archived H2: 1 new + 1 due + 2 past = 4 over 10 days -> 1/dag
+  const pace = deadlinePace(s, { type: "set", id: set.id, level: "1" }, "2027-01-06", now);
+  assert.equal(pace.days, 10);
+  assert.equal(pace.newNotes, 1);
+  assert.equal(pace.dueNotes, 1);
+  assert.equal(pace.pastDeadline, 2);
+  assert.equal(pace.remaining, 4);
+  assert.equal(pace.perDay, 1);
+
+  // Queue order: truly-due FIRST, then new, then pulled-forward (weak BEFORE strong!)
+  const q = queueFor(s, { type: "set", id: set.id, level: "1" }, now);
+  assert.deepEqual(q, [
+    c(nDueWeak).id,
+    c(nNew).id,
+    c(nPastWeak).id,
+    c(nPastStrong).id,
+  ]);
+  assert.ok(!q.includes(c(nArchived).id));
+
+  // Concurrent deadline edits on different keys merge without conflict
+  const l = clone(s),
+    r = clone(s);
+  setDeadline(l, set.id, "levels", "2", "2027-02-01");
+  setDeadline(r, set.id, "chapters", "H3", "2027-01-15");
+  const m = mergeCollections(s, l, r);
+  assert.equal(m.conflicts.length, 0);
+  assert.equal(m.collection.sets[0].curriculum.deadlines.levels["2"], "2027-02-01");
+  assert.equal(m.collection.sets[0].curriculum.deadlines.chapters.H3, "2027-01-15");
 });

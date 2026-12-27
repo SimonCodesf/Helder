@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.67";
-import { icon } from "./icons.js?v=3.1.67";
-import { markdown } from "./markdown.js?v=3.1.67";
+} from "./utils.js?v=3.1.68";
+import { icon } from "./icons.js?v=3.1.68";
+import { markdown } from "./markdown.js?v=3.1.68";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   noteImportKey,
-} from "./parser.js?v=3.1.67";
+} from "./parser.js?v=3.1.68";
 import {
   emptyCollection,
   validateCollection,
@@ -36,6 +36,11 @@ import {
   setChapterArchived,
   setAllChaptersArchived,
   isChapterArchived,
+  setDeadline,
+  noteDeadline,
+  deadlinePace,
+  deadlineLabel,
+  clampDueToDeadline,
   scopeNotes,
   scopeCards,
   stats,
@@ -44,26 +49,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.67";
+} from "./model.js?v=3.1.68";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.67";
+} from "./storage.js?v=3.1.68";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.67";
+} from "./scheduler.js?v=3.1.68";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.67";
-import { guideView } from "./guide.js?v=3.1.67";
+} from "./study.js?v=3.1.68";
+import { guideView } from "./guide.js?v=3.1.68";
 import {
   prepareStep,
   startExploration,
@@ -74,26 +79,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.67";
+} from "./learning.js?v=3.1.68";
 import {
   chapterLabel,
+  levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.67";
-import { studyScreen } from "./study-ui.js?v=3.1.67";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.67";
-import { emailView } from "./email-ui.js?v=3.1.67";
-import { setupSwipe } from "./swipe.js?v=3.1.67";
-import { CloudConnection } from "./cloud.js?v=3.1.67";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.67";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.67";
+} from "./curriculum.js?v=3.1.68";
+import { studyScreen } from "./study-ui.js?v=3.1.68";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.68";
+import { emailView } from "./email-ui.js?v=3.1.68";
+import { setupSwipe } from "./swipe.js?v=3.1.68";
+import { CloudConnection } from "./cloud.js?v=3.1.68";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.68";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.68";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.67";
+} from "./interface.js?v=3.1.68";
 import {
   routeURL,
   route,
@@ -104,7 +110,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.67";
+} from "./app-helpers.js?v=3.1.68";
 import {
   sidebarHTML,
   todayView,
@@ -112,13 +118,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.67";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.67";
+} from "./views.js?v=3.1.68";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.68";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.67";
+} from "./session-store.js?v=3.1.68";
 
 let cloud;
 let state,
@@ -350,7 +356,12 @@ async function grade(rating, { partial = false } = {}) {
               ? schedulePartial(card, next.settings.retention, now)
               : scheduleRating(card, rating, next.settings.retention, now),
             wasNew = card.schedule.state === State.New;
-          card.schedule = result.schedule;
+          const note = next.notes.find((n) => n.id === card.noteId);
+          const set = note ? next.sets.find((s) => s.id === note.setId) : null;
+          const dl = note && set ? noteDeadline(set, note) : null;
+          card.schedule = dl
+            ? clampDueToDeadline(result.schedule, dl, now)
+            : result.schedule;
           burySiblings(next, card, now);
           next.reviews.push({
             id: reviewId,
@@ -744,6 +755,39 @@ function openSetEditor(id) {
     `<div class="field"><label for="set-title">Naam</label><input type="text" id="set-title" maxlength="200" value="${e(set.title)}"></div><div class="field"><label for="set-description">Beschrijving</label><textarea id="set-description">${e(set.description)}</textarea></div><div class="field"><label for="set-folder">Map</label><select id="set-folder">${folderOptions(set.folderId)}</select></div><div class="check-field"><input type="checkbox" id="set-daily" ${set.daily ? "checked" : ""}><label for="set-daily">Elke dag oefenen<div class="help">Toont deze set als verplichte rij in je weekraster op Vandaag. Standaard uit.</div></label></div><details class="editor-extras"><summary>${icon("folder")}<span>Niveau- en hoofdstuknamen</span>${icon("down")}</summary><p class="small muted">Dit verandert alleen de namen in het overzicht, niet de tags of planning.</p><div class="field"><label for="set-levels">Niveaus</label><textarea id="set-levels" placeholder="1 = Basis&#10;2 = Verdieping&#10;3 = Toepassen">${e(labelText(state, set, "levels"))}</textarea></div><div class="field"><label for="set-chapters">Hoofdstukken</label><textarea id="set-chapters" placeholder="H1 = Inleiding">${e(labelText(state, set, "chapters"))}</textarea></div></details><div class="actions">${button("Markdown exporteren", "export-set", "", `data-id="${e(id)}" data-format="markdown"`, "download")}${button("TSV exporteren", "export-set", "", `data-id="${e(id)}" data-format="tsv"`, "download")}</div><p class="small muted" style="margin-top:12px">Deze exports bewaren kaartinhoud, geen voortgang. Gebruik voor voortgang de volledige back-up.</p>`,
     `<div class="actions">${hasAnyNotes ? button(hasActiveNotes ? "Alle hoofdstukken archiveren" : "Alle hoofdstukken herstellen", hasActiveNotes ? "archive-all-chapters" : "unarchive-all-chapters", "ghost", `data-id="${e(id)}"`, hasActiveNotes ? "archive" : "undo") : ""}${button("Opnieuw beginnen", "reset-set", "ghost", `data-id="${e(id)}"`, "refresh")}${button("Vraag en antwoord omdraaien", "swap-set", "ghost", `data-id="${e(id)}"`, "swap")}${button("Set verwijderen", "delete-set", "danger", `data-id="${e(id)}"`, "trash")}${button("Annuleren", "close-modal")}${button("Bewaren", "save-set", "primary")}</div>`,
   );
+}
+function openDeadlineEditor(setId, kind, key) {
+  const set = state.sets.find((s) => s.id === setId);
+  if (!set) return;
+  const k = key || "__none";
+  const current = set.curriculum?.deadlines?.[kind]?.[k] ?? "";
+  const title =
+    kind === "levels"
+      ? levelLabel(set, k)
+      : chapterLabel(set, k === "__none" ? "" : k);
+  const scope =
+    kind === "levels"
+      ? { type: "set", id: setId, level: k }
+      : { type: "set", id: setId, chapter: k };
+  const renderSummary = (dateStr) => {
+    if (!dateStr) return "Geen deadline ingesteld.";
+    const pace = deadlinePace(state, scope, dateStr);
+    if (!pace) return "";
+    if (pace.expired) return `Verlopen (${dateStr}).`;
+    return `Nog ${pace.days === 0 ? "vandaag" : pace.days === 1 ? "1 dag" : `${pace.days} dagen`} · ${pace.newNotes} nieuw, ${pace.dueNotes} te herhalen${pace.pastDeadline ? `, ${pace.pastDeadline} na deadline` : ""} → <strong>${pace.perDay} termen/dag</strong>`;
+  };
+  draft = { type: "deadline", id: setId, kind, key: k };
+  openModal(
+    `Deadline — ${title}`,
+    "Termen worden niet pas ná je deadline ingepland; zwakkere kaarten komen eerst.",
+    `<div class="field"><label for="deadline-date">Datum (bijv. examen)</label><input type="date" id="deadline-date" value="${e(current)}"></div><p class="small muted" id="deadline-summary">${renderSummary(current)}</p>`,
+    `<div class="actions">${button("Annuleren", "close-modal")}${current ? button("Wissen", "deadline-clear", "ghost") : ""}${button("Bewaren", "deadline-save", "primary")}</div>`,
+  );
+  const input = $("#deadline-date");
+  input?.addEventListener("input", () => {
+    const box = $("#deadline-summary");
+    if (box) box.innerHTML = renderSummary(input.value);
+  });
 }
 function openFolderEditor(id = null) {
   const folder = state.folders.find((f) => f.id === id);
@@ -1364,6 +1408,27 @@ async function handleClick(event) {
       case "edit-set":
         openSetEditor(id);
         break;
+      case "edit-deadline":
+        openDeadlineEditor(id, el.dataset.kind, el.dataset.key);
+        break;
+      case "deadline-save": {
+        const val = $("#deadline-date").value.trim();
+        if (!val) throw new Error("Kies een datum of klik op Wissen.");
+        const { id: setId, kind, key } = draft;
+        await mutate((next) => setDeadline(next, setId, kind, key, val));
+        modal.close();
+        draft = null;
+        toast(`Deadline ingesteld op ${deadlineLabel(val)}.`);
+        break;
+      }
+      case "deadline-clear": {
+        const { id: setId, kind, key } = draft;
+        await mutate((next) => setDeadline(next, setId, kind, key, ""));
+        modal.close();
+        draft = null;
+        toast("Deadline gewist.");
+        break;
+      }
       case "edit-names":
         openSetEditor(id);
         modal
@@ -1476,6 +1541,9 @@ async function handleClick(event) {
             curriculum: {
               ...(s.curriculum?.archived
                 ? { archived: structuredClone(s.curriculum.archived) }
+                : {}),
+              ...(s.curriculum?.deadlines
+                ? { deadlines: structuredClone(s.curriculum.deadlines) }
                 : {}),
               levels,
               chapters,
@@ -2050,7 +2118,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.67");
+        const response = await fetch("./data/starter.json?v=3.1.68");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {

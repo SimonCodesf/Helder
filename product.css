@@ -454,6 +454,39 @@
 .chapter-archive:hover {
   color: var(--text);
 }
+.deadline-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.deadline-badge svg {
+  width: 12px;
+  height: 12px;
+  color: var(--muted);
+}
+.deadline-badge span {
+  color: var(--muted);
+}
+.deadline-badge.expired {
+  color: var(--muted);
+  opacity: 0.75;
+}
+.row-deadline {
+  color: var(--muted);
+  flex: none;
+}
+.row-deadline:hover {
+  color: var(--accent);
+}
 .archived-section {
   margin-top: 24px;
 }
@@ -1201,6 +1234,7 @@ textarea[aria-invalid="true"] {
   .chapter-row > .chapter-chevron {
     display: none;
   }
+  .chapter-row > .row-deadline,
   .chapter-row > .chapter-archive {
     width: 44px;
     height: 44px;

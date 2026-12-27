@@ -1,10 +1,16 @@
-import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.67";
-import { icon } from "./icons.js?v=3.1.67";
-import { markdown } from "./markdown.js?v=3.1.67";
-import { faces, scopeCards, lastRatingsByCard } from "./model.js?v=3.1.67";
-import { previewRatings } from "./scheduler.js?v=3.1.67";
-import { currentCardId } from "./study.js?v=3.1.67";
-import { facet } from "./curriculum.js?v=3.1.67";
+import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.68";
+import { icon } from "./icons.js?v=3.1.68";
+import { markdown } from "./markdown.js?v=3.1.68";
+import {
+  faces,
+  scopeCards,
+  lastRatingsByCard,
+  noteDeadline,
+  clampDueToDeadline,
+} from "./model.js?v=3.1.68";
+import { previewRatings } from "./scheduler.js?v=3.1.68";
+import { currentCardId } from "./study.js?v=3.1.68";
+import { facet } from "./curriculum.js?v=3.1.68";
 export function studyScreen(
   state,
   session,
@@ -125,14 +131,24 @@ export function studyScreen(
     );
   const preview = previewRatings(card, state.settings.retention);
   const now = Date.now();
+  const dl = noteDeadline(current, note);
+  const previewDue = (item) => {
+    const dueMs = new Date(item.card.due).getTime();
+    if (!dl || item.card.state === 0) return dueMs;
+    return clampDueToDeadline(
+      { ...item.card, due: dueMs },
+      dl,
+      now,
+    ).due;
+  };
   return (
     content +
     `<div class="question">${markdown(face.question)}</div><hr class="answer-divider"><div class="answer-label">Antwoord</div><div class="answer-text">${markdown(face.answer)}</div>${safeURL(note.source) ? `<p class="source-link"><a href="${e(safeURL(note.source))}" target="_blank" rel="noopener noreferrer">Bron</a></p>` : ""}</section><div class="study-dock grade-dock"><div class="dock-heading"><p class="grade-prompt">Hoe ging het?</p>${session.lastUndo ? button("", "undo-grade", "icon-button", 'aria-label="Laatste beoordeling ongedaan"', "undo") : ""}</div><div class="grade-grid">${[
-      [1, "Opnieuw", "again", preview[1].card.due],
-      [2, "Moeilijk", "hard", preview[2].card.due],
-      ["partial", "Deels", "partial", preview.partial.card.due],
-      [3, "Goed", "good", preview[3].card.due],
-      [4, "Makkelijk", "easy", preview[4].card.due],
+      [1, "Opnieuw", "again", previewDue(preview[1])],
+      [2, "Moeilijk", "hard", previewDue(preview[2])],
+      ["partial", "Deels", "partial", previewDue(preview.partial)],
+      [3, "Goed", "good", previewDue(preview[3])],
+      [4, "Makkelijk", "easy", previewDue(preview[4])],
     ]
       .map(([r, label, cls, due]) => {
         const disabled =

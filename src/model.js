@@ -1,12 +1,12 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.67";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.68";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.67";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.67";
-import { exploredCardIds } from "./learning.js?v=3.1.67";
+} from "./scheduler.js?v=3.1.68";
+import { validateNote, clozeMatches } from "./parser.js?v=3.1.68";
+import { exploredCardIds } from "./learning.js?v=3.1.68";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,
@@ -108,6 +108,22 @@ function validateCurriculum(curriculum) {
     )
   )
     throw new Error("Ongeldige gearchiveerde hoofdstukken.");
+  const deadlines = curriculum.deadlines ?? {};
+  if (typeof deadlines !== "object" || Array.isArray(deadlines))
+    throw new Error("Ongeldige deadlines.");
+  for (const map of [deadlines.levels ?? {}, deadlines.chapters ?? {}])
+    if (
+      typeof map !== "object" ||
+      Array.isArray(map) ||
+      Object.entries(map).some(
+        ([key, value]) =>
+          ["__proto__", "constructor", "prototype"].includes(key) ||
+          typeof value !== "string" ||
+          !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+          key.length > 100,
+      )
+    )
+      throw new Error("Ongeldige deadline (gebruik JJJJ-MM-DD).");
 }
 export function newSet(
   state,
@@ -473,6 +489,134 @@ export function stats(state, scope = { type: "all" }, now = Date.now()) {
     suspended: cards.filter((c) => c.suspended).length,
   };
 }
+export function noteLevelKey(note) {
+  const tag = note.tags.find((t) => t.startsWith("niveau::"));
+  return tag ? tag.slice(8) : "";
+}
+function isValidDateKey(value) {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+}
+export function setDeadline(state, setId, kind, key, dateStr) {
+  if (!["levels", "chapters"].includes(kind))
+    throw new Error("Ongeldig deadlinetype.");
+  const set = state.sets.find((s) => s.id === setId);
+  if (!set) throw new Error("De set bestaat niet meer.");
+  const k = key || "__none";
+  if (["__proto__", "constructor", "prototype"].includes(k) || k.length > 100)
+    throw new Error("Ongeldig niveau of hoofdstuk.");
+  const clean = String(dateStr ?? "").trim();
+  if (clean && !isValidDateKey(clean))
+    throw new Error("Kies een geldige datum (JJJJ-MM-DD).");
+  set.curriculum ??= {};
+  set.curriculum.deadlines ??= {};
+  if (clean) {
+    set.curriculum.deadlines[kind] ??= {};
+    set.curriculum.deadlines[kind][k] = clean;
+  } else if (set.curriculum.deadlines[kind]) {
+    delete set.curriculum.deadlines[kind][k];
+  }
+  set.updatedAt = Date.now();
+  return clean || null;
+}
+// Specific chapter deadline wins; otherwise inherit the level deadline.
+export function noteDeadline(set, note) {
+  const d = set?.curriculum?.deadlines;
+  if (!d) return null;
+  const ch = noteChapterKey(note);
+  if (isValidDateKey(d.chapters?.[ch])) return d.chapters[ch];
+  const lvl = noteLevelKey(note);
+  if (lvl && isValidDateKey(d.levels?.[lvl])) return d.levels[lvl];
+  return null;
+}
+export function deadlineFor(set, { level = "", chapter = "" } = {}) {
+  const d = set?.curriculum?.deadlines;
+  if (!d) return null;
+  if (chapter && isValidDateKey(d.chapters?.[chapter]))
+    return d.chapters[chapter];
+  if (level && isValidDateKey(d.levels?.[level])) return d.levels[level];
+  return null;
+}
+export function daysUntilDeadline(dateStr, now = Date.now()) {
+  if (!isValidDateKey(dateStr)) return null;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  const target = new Date(y, m - 1, d, 0, 0, 0, 0);
+  const today = new Date(now);
+  today.setHours(0, 0, 0, 0);
+  return Math.round((target.getTime() - today.getTime()) / 86400000);
+}
+export function deadlineCutoff(dateStr) {
+  if (!isValidDateKey(dateStr)) return null;
+  const [y, m, d] = dateStr.split("-").map(Number);
+  // End of the day before the exam so every item is reviewed before exam day.
+  return new Date(y, m - 1, d, 0, 0, 0, 0).getTime() - 1;
+}
+export function clampDueToDeadline(schedule, dateStr, now = Date.now()) {
+  const cutoff = deadlineCutoff(dateStr);
+  if (!cutoff || cutoff <= now || !schedule || schedule.state === State.New)
+    return schedule;
+  if (schedule.due <= cutoff) return schedule;
+  const cappedDue = Math.max(now + 60000, cutoff);
+  return {
+    ...schedule,
+    due: cappedDue,
+    scheduled_days: Math.max(1, Math.round((cappedDue - now) / 86400000)),
+  };
+}
+// Daily pace needed to finish a level/chapter before its deadline.
+export function deadlinePace(state, scope, dateStr, now = Date.now()) {
+  const days = daysUntilDeadline(dateStr, now);
+  if (days === null) return null;
+  const cutoff = deadlineCutoff(dateStr);
+  const cards = scopeCards(state, scope).filter((c) => !c.suspended);
+  const notesMap = new Map();
+  for (const c of cards) {
+    let list = notesMap.get(c.noteId);
+    if (!list) notesMap.set(c.noteId, (list = []));
+    list.push(c);
+  }
+  let newNotes = 0,
+    dueNotes = 0,
+    pastDeadline = 0;
+  for (const list of notesMap.values()) {
+    if (list.every((c) => c.schedule.state === State.New)) newNotes++;
+    else if (
+      list.some((c) => c.schedule.state !== State.New && c.schedule.due <= now)
+    )
+      dueNotes++;
+    else if (
+      cutoff &&
+      cutoff > now &&
+      list.some(
+        (c) => c.schedule.state !== State.New && c.schedule.due > cutoff,
+      )
+    )
+      pastDeadline++;
+  }
+  const remaining = newNotes + dueNotes + pastDeadline;
+  const remainingDays = Math.max(1, days);
+  return {
+    date: dateStr,
+    days,
+    expired: days < 0,
+    newNotes,
+    dueNotes,
+    pastDeadline,
+    remaining,
+    perDay: remaining > 0 ? Math.ceil(remaining / remainingDays) : 0,
+  };
+}
+export function deadlineLabel(dateStr, now = Date.now()) {
+  const days = daysUntilDeadline(dateStr, now);
+  if (days === null) return "";
+  if (days < 0) return "Verlopen";
+  if (days === 0) return "Vandaag";
+  if (days === 1) return "Morgen";
+  const [y, m, d] = dateStr.split("-").map(Number);
+  return new Intl.DateTimeFormat("nl-BE", {
+    day: "numeric",
+    month: "short",
+  }).format(new Date(y, m - 1, d));
+}
 export function queueFor(
   state,
   scope = { type: "all" },
@@ -483,9 +627,27 @@ export function queueFor(
     (c) => !c.suspended && (practice || isAvailable(c, now)),
   );
   if (practice) return available.map((c) => c.id);
+  const noteById = new Map(state.notes.map((n) => [n.id, n]));
+  const setById = new Map(state.sets.map((s) => [s.id, s]));
+  const cardDeadline = (c) => {
+    const n = noteById.get(c.noteId);
+    if (!n) return null;
+    const dl = noteDeadline(setById.get(n.setId), n);
+    return dl && deadlineCutoff(dl) > now ? dl : null;
+  };
   const due = available.filter(
     (c) => c.schedule.state !== State.New && c.schedule.due <= now,
   );
+  // Cards previously scheduled AFTER an upcoming exam are pulled forward
+  // behind truly-due cards, ordered weakest-first so known items stay last.
+  const pulledForExam = available.filter((c) => {
+    if (c.schedule.state === State.New || c.schedule.due <= now) return false;
+    const dl = cardDeadline(c);
+    return dl !== null && c.schedule.due > deadlineCutoff(dl);
+  });
+  const byRecall = (a, b) =>
+    retrievability(a, state.settings.retention, now) -
+    retrievability(b, state.settings.retention, now);
   // Intraday learning first; older reviews prioritized by estimated recall probability.
   due.sort((a, b) => {
     const aLearning = [State.Learning, State.Relearning].includes(
@@ -493,13 +655,10 @@ export function queueFor(
       ),
       bLearning = [State.Learning, State.Relearning].includes(b.schedule.state);
     if (aLearning !== bLearning) return aLearning ? -1 : 1;
-    return aLearning
-      ? a.schedule.due - b.schedule.due
-      : retrievability(a, state.settings.retention, now) -
-          retrievability(b, state.settings.retention, now);
+    return aLearning ? a.schedule.due - b.schedule.due : byRecall(a, b);
   });
+  pulledForExam.sort(byRecall);
   const order = new Map(state.notes.map((n, i) => [n.id, i]));
-  const noteById = new Map(state.notes.map((n) => [n.id, n]));
   const setOrder = new Map(state.sets.map((set, i) => [set.id, i]));
   const level = (note) => {
     const t = note.tags.find((t) => t.startsWith("niveau::"));
@@ -510,7 +669,10 @@ export function queueFor(
     .sort((a, b) => {
       const na = noteById.get(a.noteId),
         nb = noteById.get(b.noteId);
+      const da = cardDeadline(a) ?? "9999-99-99",
+        db = cardDeadline(b) ?? "9999-99-99";
       return (
+        da.localeCompare(db) ||
         setOrder.get(na.setId) - setOrder.get(nb.setId) ||
         level(na).localeCompare(level(nb), "nl", { numeric: true }) ||
         order.get(a.noteId) - order.get(b.noteId)
@@ -524,8 +686,9 @@ export function queueFor(
       return true;
     });
   const dueCards = distinct(due),
-    freshCards = distinct(fresh).slice(0, stats(state, scope, now).newToday);
-  return [...dueCards, ...freshCards].map((c) => c.id);
+    freshCards = distinct(fresh).slice(0, stats(state, scope, now).newToday),
+    examCards = distinct(pulledForExam);
+  return [...dueCards, ...freshCards, ...examCards].map((c) => c.id);
 }
 export function faces(note, card) {
   if (card.template === "reverse")
