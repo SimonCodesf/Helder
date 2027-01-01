@@ -697,6 +697,51 @@
 .groups-track .g4 {
   background: var(--rate-easy);
 }
+/* Grayscale-distinct progress bar patterns for B&W e-ink displays. */
+:root[data-theme="eink"] .groups-track,
+:root[data-theme="eink"] .evidence-track {
+  height: 8px;
+  background: #ffffff;
+  border: 1.5px solid #000000;
+}
+:root[data-theme="eink"] .groups-track .g1 {
+  background: #000000;
+}
+:root[data-theme="eink"] .groups-track .g2 {
+  background: repeating-linear-gradient(
+    -45deg,
+    #222222,
+    #222222 3px,
+    #777777 3px,
+    #777777 5px
+  );
+}
+:root[data-theme="eink"] .groups-track .gp {
+  background: #6b6b6b;
+}
+:root[data-theme="eink"] .groups-track .g3 {
+  background: #b0b0b0;
+}
+:root[data-theme="eink"] .groups-track .g4 {
+  background: repeating-linear-gradient(
+    90deg,
+    #dcdcdc,
+    #dcdcdc 3px,
+    #f5f5f5 3px,
+    #f5f5f5 5px
+  );
+}
+:root[data-theme="eink"] .groups-track .g0 {
+  background: #ffffff;
+  opacity: 1;
+}
+:root[data-theme="eink"] .evidence-spaced {
+  background: #000000;
+}
+:root[data-theme="eink"] .evidence-building {
+  background: #888888;
+  opacity: 1;
+}
 .evidence-disclaimer {
   margin-top: 16px;
   max-width: 72ch;

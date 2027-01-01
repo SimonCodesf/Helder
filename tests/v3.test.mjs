@@ -1165,3 +1165,23 @@ test("planImportUpdates does not blindly overwrite ambiguous duplicate fronts", 
   assert.equal(plan.add.length, 1);
   assert.equal(plan.ambiguous, 1);
 });
+
+test("eink theme validates, stays device-local in sync snapshots, and suppresses auto-sync timer", async () => {
+  const s = fixture();
+  s.settings.theme = "eink";
+  assert.equal(validateCollection(s).settings.theme, "eink");
+  assert.equal(cloudSnapshot(s).settings.theme, undefined);
+
+  const { CloudConnection } = await import("../src/cloud.js");
+  const cc = new CloudConnection({
+    getLocal: () => s,
+    applyLocal: async () => {},
+    canSync: () => true,
+    onStatus: () => {},
+    isBatterySaver: () => true,
+  });
+  cc.engine = { meta: { enabled: true }, phase: "synced" };
+  cc.markDirty();
+  assert.equal(cc.phase, "pending");
+  assert.equal(cc.timer, null);
+});

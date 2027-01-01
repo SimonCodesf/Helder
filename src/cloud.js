@@ -1,5 +1,5 @@
-import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.69";
-import { SyncEngine } from "./sync-core.js?v=3.1.69";
+import { getDeviceValue, setDeviceValue } from "./storage.js?v=3.1.70";
+import { SyncEngine } from "./sync-core.js?v=3.1.70";
 export function validateCloudConfig(config) {
   if (!config?.supabaseUrl && !config?.publishableKey) return null;
   let url;
@@ -82,8 +82,14 @@ class SupabaseTransport {
   }
 }
 export class CloudConnection {
-  constructor({ getLocal, applyLocal, canSync, onStatus }) {
-    Object.assign(this, { getLocal, applyLocal, canSync, onStatus });
+  constructor({ getLocal, applyLocal, canSync, onStatus, isBatterySaver }) {
+    Object.assign(this, {
+      getLocal,
+      applyLocal,
+      canSync,
+      onStatus,
+      isBatterySaver,
+    });
     this.phase = "local";
     this.loading = true;
     this.config = null;
@@ -120,7 +126,7 @@ export class CloudConnection {
         );
         return;
       }
-      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.69");
+      const { createClient } = await import("../vendor/supabase.mjs?v=3.1.70");
       const storage = {
         getItem: (key) => getDeviceValue("oauth:" + key),
         setItem: (key, value) => setDeviceValue("oauth:" + key, value),
@@ -173,12 +179,22 @@ export class CloudConnection {
       await this.setSession(data.session);
       if (returningFromAuth && data.session) location.hash = "#/settings";
       this.poll = setInterval(() => {
-        if (document.visibilityState === "visible" && navigator.onLine)
+        if (
+          !this.isBatterySaver?.() &&
+          document.visibilityState === "visible" &&
+          navigator.onLine
+        )
           this.sync().catch(() => {});
       }, 60000);
-      window.addEventListener("online", () => this.sync().catch(() => {}));
+      window.addEventListener("online", () => {
+        if (!this.isBatterySaver?.()) this.sync().catch(() => {});
+      });
       document.addEventListener("visibilitychange", () => {
-        if (document.visibilityState === "visible" && navigator.onLine)
+        if (
+          !this.isBatterySaver?.() &&
+          document.visibilityState === "visible" &&
+          navigator.onLine
+        )
           this.sync().catch(() => {});
       });
     } catch (error) {
@@ -340,6 +356,7 @@ export class CloudConnection {
     if (this.engine.phase === "account-mismatch") return;
     this.notify("pending");
     clearTimeout(this.timer);
+    if (this.isBatterySaver?.()) return;
     this.timer = setTimeout(() => this.sync().catch(() => {}), 30000);
   }
   async sync() {

@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.69";
-import { icon } from "./icons.js?v=3.1.69";
-import { markdown } from "./markdown.js?v=3.1.69";
+} from "./utils.js?v=3.1.70";
+import { icon } from "./icons.js?v=3.1.70";
+import { markdown } from "./markdown.js?v=3.1.70";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   planImportUpdates,
-} from "./parser.js?v=3.1.69";
+} from "./parser.js?v=3.1.70";
 import {
   emptyCollection,
   validateCollection,
@@ -49,26 +49,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.69";
+} from "./model.js?v=3.1.70";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.69";
+} from "./storage.js?v=3.1.70";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.69";
+} from "./scheduler.js?v=3.1.70";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.69";
-import { guideView } from "./guide.js?v=3.1.69";
+} from "./study.js?v=3.1.70";
+import { guideView } from "./guide.js?v=3.1.70";
 import {
   prepareStep,
   startExploration,
@@ -79,27 +79,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.69";
+} from "./learning.js?v=3.1.70";
 import {
   chapterLabel,
   levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.69";
-import { studyScreen } from "./study-ui.js?v=3.1.69";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.69";
-import { emailView } from "./email-ui.js?v=3.1.69";
-import { setupSwipe } from "./swipe.js?v=3.1.69";
-import { CloudConnection } from "./cloud.js?v=3.1.69";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.69";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.69";
+} from "./curriculum.js?v=3.1.70";
+import { studyScreen } from "./study-ui.js?v=3.1.70";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.70";
+import { emailView } from "./email-ui.js?v=3.1.70";
+import { setupSwipe } from "./swipe.js?v=3.1.70";
+import { CloudConnection } from "./cloud.js?v=3.1.70";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.70";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.70";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.69";
+} from "./interface.js?v=3.1.70";
 import {
   routeURL,
   route,
@@ -110,7 +110,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.69";
+} from "./app-helpers.js?v=3.1.70";
 import {
   sidebarHTML,
   todayView,
@@ -118,13 +118,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.69";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.69";
+} from "./views.js?v=3.1.70";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.70";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.69";
+} from "./session-store.js?v=3.1.70";
 
 let cloud;
 let state,
@@ -163,6 +163,12 @@ function applyTheme() {
   const theme = state.settings.theme;
   if (theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta)
+    meta.setAttribute(
+      "content",
+      theme === "eink" ? "#ffffff" : theme === "dark" ? "#17171a" : "#f8f7f5",
+    );
 }
 function toast(
   message,
@@ -2110,7 +2116,7 @@ window.addEventListener("hashchange", () => {
   }
   closeNav();
   if (state) renderApp();
-  cloud?.sync().catch(() => {});
+  if (state?.settings?.theme !== "eink") cloud?.sync().catch(() => {});
   window.scrollTo(0, 0);
 });
 modal.addEventListener("close", () => {
@@ -2148,7 +2154,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.69");
+        const response = await fetch("./data/starter.json?v=3.1.70");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {
@@ -2171,6 +2177,7 @@ async function boot() {
     }
     cloud = new CloudConnection({
       getLocal: () => state,
+      isBatterySaver: () => state?.settings?.theme === "eink",
       canSync: () =>
         !modal.open &&
         route().type !== "study" &&

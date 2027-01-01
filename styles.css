@@ -96,6 +96,141 @@
 :root[data-theme="light"] {
   color-scheme: light;
 }
+:root[data-theme="eink"] {
+  color-scheme: light;
+  --canvas: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #efefef;
+  --hover: #efefef;
+  --text: #000000;
+  --muted: #383838;
+  --border: #222222;
+  --control: #000000;
+  --accent: #000000;
+  --accent-soft: #efefef;
+  --accent-border: #000000;
+  --on-accent: #ffffff;
+  --rate-again: #000000;
+  --rate-hard: #333333;
+  --rate-partial: #666666;
+  --rate-good: #444444;
+  --rate-easy: #555555;
+  --red: #000000;
+  --red-soft: #efefef;
+  --red-border: #000000;
+  --shadow: none;
+}
+:root[data-theme="eink"] *,
+:root[data-theme="eink"] *::before,
+:root[data-theme="eink"] *::after {
+  animation: none !important;
+  transition: none !important;
+  box-shadow: none !important;
+}
+:root[data-theme="eink"] .btn:hover,
+:root[data-theme="eink"] .grade:hover:not(:disabled) {
+  filter: none;
+  background: var(--surface-2);
+}
+:root[data-theme="eink"] .btn.primary:hover {
+  background: #000000;
+}
+:root[data-theme="eink"] .btn,
+:root[data-theme="eink"] .icon-button,
+:root[data-theme="eink"] .vak-card,
+:root[data-theme="eink"] .habit-card,
+:root[data-theme="eink"] .study-card,
+:root[data-theme="eink"] .chapter-list,
+:root[data-theme="eink"] .set-card,
+:root[data-theme="eink"] .level-card {
+  border-width: 1.5px;
+  border-color: #222222;
+}
+:root[data-theme="eink"] .due-badge {
+  background: #000000;
+  color: #ffffff;
+  border: 0;
+}
+:root[data-theme="eink"] .due-badge svg,
+:root[data-theme="eink"] .chapter-open .due-badge {
+  color: #ffffff;
+}
+:root[data-theme="eink"] .deadline-badge {
+  background: #ffffff;
+  color: #000000;
+  border: 1.5px solid #000000;
+}
+:root[data-theme="eink"] .deadline-badge svg,
+:root[data-theme="eink"] .deadline-badge span {
+  color: #000000;
+}
+:root[data-theme="eink"] .grade.again {
+  background: #000000;
+  color: #ffffff;
+  border: 2px solid #000000;
+}
+:root[data-theme="eink"] .grade.again span {
+  color: #ffffff;
+}
+:root[data-theme="eink"] .grade.hard {
+  background: #e3e3e3;
+  color: #000000;
+  border: 2.5px solid #000000;
+}
+:root[data-theme="eink"] .grade.hard span {
+  color: #111111;
+}
+:root[data-theme="eink"] .grade.partial {
+  background: #ffffff;
+  color: #000000;
+  border: 2px dashed #222222;
+}
+:root[data-theme="eink"] .grade.partial span {
+  color: #222222;
+}
+:root[data-theme="eink"] .grade.good {
+  background: #ffffff;
+  color: #000000;
+  border: 2px solid #555555;
+}
+:root[data-theme="eink"] .grade.good span {
+  color: #222222;
+}
+:root[data-theme="eink"] .grade.easy {
+  background: #ffffff;
+  color: #222222;
+  border: 1px solid #888888;
+}
+:root[data-theme="eink"] .grade.easy span {
+  color: #444444;
+}
+:root[data-theme="eink"] .grade:disabled {
+  opacity: 0.35;
+}
+:root[data-theme="eink"] .flash-card[data-swipe],
+:root[data-theme="eink"] .exploration-card[data-swipe] {
+  transform: none !important;
+}
+:root[data-theme="eink"] .week-dot.today {
+  outline: 2px solid #000000;
+  outline-offset: 2px;
+}
+:root[data-theme="eink"] .nav-item.active {
+  border: 1.5px solid #000000;
+  background: #efefef;
+  color: #000000;
+}
+:root[data-theme="eink"] .course-tabs button.active {
+  color: #000000;
+}
+:root[data-theme="eink"] .pill {
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #444444;
+}
+:root[data-theme="eink"] .global-search-row:hover {
+  background: #efefef;
+}
 * {
   box-sizing: border-box;
 }

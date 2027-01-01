@@ -1,12 +1,12 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.69";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.70";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.69";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.69";
-import { exploredCardIds } from "./learning.js?v=3.1.69";
+} from "./scheduler.js?v=3.1.70";
+import { validateNote, clozeMatches } from "./parser.js?v=3.1.70";
+import { exploredCardIds } from "./learning.js?v=3.1.70";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,
@@ -886,7 +886,7 @@ export function validateCollection(raw) {
     settings.retention < 0.8 ||
     settings.retention > 0.95 ||
     !["think", "write"].includes(settings.answerMode) ||
-    !["system", "light", "dark"].includes(settings.theme) ||
+    !["system", "light", "dark", "eink"].includes(settings.theme) ||
     typeof settings.mix !== "boolean" ||
     typeof settings.dailyLimit !== "boolean" ||
     typeof settings.scaffold !== "boolean" ||
