@@ -1,9 +1,9 @@
 // Pure game generators and validators for Helder's Spelen mode.
 // Games never mutate FSRS schedules or guess answers from vague prose:
 // distractors and groupings come strictly from explicit tags/fields.
-import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.72";
-import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.72";
-import { retrievability, State } from "./scheduler.js?v=3.1.72";
+import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.73";
+import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.73";
+import { retrievability, State } from "./scheduler.js?v=3.1.73";
 
 export function parseCentury(raw) {
   const s = String(raw ?? "").trim();
@@ -291,14 +291,18 @@ export function buildMatchRound(
     picked.push(n);
   };
 
-  // First pull in confusing neighbor pairs declared via verwar::.
+  // First pull in confusing neighbor pairs declared via verwar::,
+  // ensuring the neighbor does not share the exact same right-hand answer.
   for (const n of shuffle(usable, random)) {
     if (picked.length + 2 > targetSize) break;
     const neighbors = facets(n, "verwar")
       .map((ref) => byNorm.get(normalize(ref)))
       .filter((other) => other && other.id !== n.id);
     if (!neighbors.length || !canAdd(n)) continue;
-    const other = neighbors.find((cand) => canAdd(cand));
+    const nRight = normalize(rightValue(n));
+    const other = neighbors.find(
+      (cand) => canAdd(cand) && normalize(rightValue(cand)) !== nRight,
+    );
     if (!other) continue;
     add(n);
     add(other);
@@ -512,17 +516,36 @@ export function buildIntruderRound(
       random,
     );
     const otherNotes = otherVals.flatMap(([, list]) => list);
+    const otherAxes = ["stroming", "tijdvak", "denker", "hoofdstuk"].filter(
+      (ax) => ax !== axis,
+    );
     const intruder = shuffle(otherNotes, random).find((cand) => {
       const candVal = facet(cand, axis);
       if (candVal === majVal) return false;
-      // Ensure no secondary 3-vs-1 ambiguity on the same axis.
       const four = [...trio, cand];
+      if (new Set(four.map((n) => normalize(n.front))).size !== 4) return false;
+      // Ensure no secondary 3-vs-1 ambiguity on the same axis.
       const counts = new Map();
       for (const n of four) {
         const v = facet(n, axis);
         counts.set(v, (counts.get(v) ?? 0) + 1);
       }
-      return counts.get(majVal) === 3 && counts.get(candVal) === 1;
+      if (counts.get(majVal) !== 3 || counts.get(candVal) !== 1) return false;
+      // Also reject if another axis forms a conflicting 3-vs-1 pointing to a different card.
+      for (const ax of otherAxes) {
+        const axCounts = new Map();
+        for (const n of four) {
+          const v = facet(n, ax);
+          if (v) axCounts.set(v, (axCounts.get(v) ?? 0) + 1);
+        }
+        for (const [v, c] of axCounts) {
+          if (c === 3) {
+            const odd = four.find((n) => facet(n, ax) !== v);
+            if (odd && odd.id !== cand.id) return false;
+          }
+        }
+      }
+      return true;
     });
     if (!intruder) continue;
     usedMaj.add(majVal);
@@ -614,6 +637,12 @@ export function buildLineRound(notes, lineName, { random = Math.random } = {}) {
     orderedItems: items,
     hasChronology,
   };
+}
+
+export function isMatchAnswerEqual(leftText, rightText) {
+  const a = normalize(leftText);
+  const b = normalize(rightText);
+  return Boolean(a) && a === b;
 }
 
 // 7. 2-Zinnen-Sprint: 5 quick recall cards across all chapters.

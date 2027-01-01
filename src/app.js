@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.72";
-import { icon } from "./icons.js?v=3.1.72";
-import { markdown } from "./markdown.js?v=3.1.72";
+} from "./utils.js?v=3.1.73";
+import { icon } from "./icons.js?v=3.1.73";
+import { markdown } from "./markdown.js?v=3.1.73";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   planImportUpdates,
-} from "./parser.js?v=3.1.72";
+} from "./parser.js?v=3.1.73";
 import {
   emptyCollection,
   validateCollection,
@@ -51,26 +51,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.72";
+} from "./model.js?v=3.1.73";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.72";
+} from "./storage.js?v=3.1.73";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.72";
+} from "./scheduler.js?v=3.1.73";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.72";
-import { guideView } from "./guide.js?v=3.1.72";
+} from "./study.js?v=3.1.73";
+import { guideView } from "./guide.js?v=3.1.73";
 import {
   prepareStep,
   startExploration,
@@ -81,27 +81,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.72";
+} from "./learning.js?v=3.1.73";
 import {
   chapterLabel,
   levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.72";
-import { studyScreen } from "./study-ui.js?v=3.1.72";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.72";
-import { emailView } from "./email-ui.js?v=3.1.72";
-import { setupSwipe } from "./swipe.js?v=3.1.72";
-import { CloudConnection } from "./cloud.js?v=3.1.72";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.72";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.72";
+} from "./curriculum.js?v=3.1.73";
+import { studyScreen } from "./study-ui.js?v=3.1.73";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.73";
+import { emailView } from "./email-ui.js?v=3.1.73";
+import { setupSwipe } from "./swipe.js?v=3.1.73";
+import { CloudConnection } from "./cloud.js?v=3.1.73";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.73";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.73";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.72";
+} from "./interface.js?v=3.1.73";
 import {
   routeURL,
   route,
@@ -112,7 +112,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.72";
+} from "./app-helpers.js?v=3.1.73";
 import {
   sidebarHTML,
   todayView,
@@ -120,13 +120,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.72";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.72";
+} from "./views.js?v=3.1.73";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.73";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.72";
+} from "./session-store.js?v=3.1.73";
 import {
   scopeNotesForGame,
   noteCardId,
@@ -138,8 +138,9 @@ import {
   buildDetectiveRound,
   buildLineRound,
   buildSprintRound,
-} from "./games.js?v=3.1.72";
-import { playLobbyView, playRoundView } from "./games-ui.js?v=3.1.72";
+  isMatchAnswerEqual,
+} from "./games.js?v=3.1.73";
+import { playLobbyView, playRoundView } from "./games-ui.js?v=3.1.73";
 
 let cloud;
 let state,
@@ -1441,16 +1442,30 @@ async function handleClick(event) {
         else game.selectedRight = game.selectedRight === noteId ? null : noteId;
         game.wrongPair = null;
         if (game.selectedLeft && game.selectedRight) {
-          const ok = game.selectedLeft === game.selectedRight;
+          const leftId = game.selectedLeft;
+          const rightId = game.selectedRight;
+          const items =
+            game.type === "line" ? game.data.orderedItems : game.data.pairs;
+          const textOf = (item) =>
+            game.type === "line" ? item?.back : item?.right;
+          const leftItem = items.find((i) => i.noteId === leftId);
+          const rightItem = items.find((i) => i.noteId === rightId);
+          const ok =
+            leftId === rightId ||
+            isMatchAnswerEqual(textOf(leftItem), textOf(rightItem));
           if (ok) {
-            game.matched.push(game.selectedLeft);
-            if (!game.missed.has(game.selectedLeft)) game.correct++;
-            recordGameLog(game, game.selectedLeft, !game.missed.has(game.selectedLeft));
+            if (leftId !== rightId) {
+              const order =
+                game.type === "line" ? game.rightOrder : game.data.rightOrder;
+              const i = order.indexOf(leftId);
+              const j = order.indexOf(rightId);
+              if (i >= 0 && j >= 0) [order[i], order[j]] = [order[j], order[i]];
+            }
+            game.matched.push(leftId);
+            if (!game.missed.has(leftId)) game.correct++;
+            recordGameLog(game, leftId, !game.missed.has(leftId));
             game.feedback = { ok: true, text: "Juist gekoppeld." };
-            const targetLen =
-              game.type === "line"
-                ? game.data.orderedItems.length
-                : game.data.pairs.length;
+            const targetLen = items.length;
             game.selectedLeft = null;
             game.selectedRight = null;
             if (game.matched.length >= targetLen) {
@@ -1458,11 +1473,8 @@ async function handleClick(event) {
               break;
             }
           } else {
-            game.missed.add(game.selectedLeft);
-            game.wrongPair = {
-              left: game.selectedLeft,
-              right: game.selectedRight,
-            };
+            game.missed.add(leftId);
+            game.wrongPair = { left: leftId, right: rightId };
             game.feedback = { ok: false, text: "Nog niet het juiste paar — probeer opnieuw." };
             game.selectedLeft = null;
             game.selectedRight = null;
@@ -2787,7 +2799,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.72");
+        const response = await fetch("./data/starter.json?v=3.1.73");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {

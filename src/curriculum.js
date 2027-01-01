@@ -4,8 +4,8 @@ import {
   stats,
   isChapterArchived,
   noteChapterKey,
-} from "./model.js?v=3.1.72";
-import { evidenceState } from "./learning.js?v=3.1.72";
+} from "./model.js?v=3.1.73";
+import { evidenceState } from "./learning.js?v=3.1.73";
 export const GAME_FACETS = [
   "denker",
   "stroming",

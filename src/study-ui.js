@@ -1,16 +1,16 @@
-import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.72";
-import { icon } from "./icons.js?v=3.1.72";
-import { markdown } from "./markdown.js?v=3.1.72";
+import { escapeHTML as e, intervalLabel, safeURL } from "./utils.js?v=3.1.73";
+import { icon } from "./icons.js?v=3.1.73";
+import { markdown } from "./markdown.js?v=3.1.73";
 import {
   faces,
   scopeCards,
   lastRatingsByCard,
   noteDeadline,
   clampDueToDeadline,
-} from "./model.js?v=3.1.72";
-import { previewRatings } from "./scheduler.js?v=3.1.72";
-import { currentCardId } from "./study.js?v=3.1.72";
-import { facet } from "./curriculum.js?v=3.1.72";
+} from "./model.js?v=3.1.73";
+import { previewRatings } from "./scheduler.js?v=3.1.73";
+import { currentCardId } from "./study.js?v=3.1.73";
+import { facet } from "./curriculum.js?v=3.1.73";
 export function studyScreen(
   state,
   session,

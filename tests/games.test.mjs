@@ -20,6 +20,7 @@ import {
   buildDetectiveRound,
   buildLineRound,
   buildSprintRound,
+  isMatchAnswerEqual,
 } from "../src/games.js";
 
 function amfFixture() {
@@ -215,4 +216,56 @@ test("game activity entries validate cleanly and leave FSRS schedules untouched"
   const afterCard = validated.cards.find((c) => c.id === card.id);
   assert.deepEqual(afterCard.schedule, before);
   assert.equal(validated.activities.length, 1);
+});
+
+test("match never puts duplicate thinkers together via verwar:: and intruder avoids conflicting axes", () => {
+  const s = emptyCollection();
+  const set = newSet(s, { title: "AMF" });
+  const add = (front, back, tags) =>
+    upsertNote(s, set.id, { kind: "basic", front, back, tags });
+  add("panta rhei", "Alles stroomt.", [
+    "hoofdstuk::T2",
+    "stroming::Presocraten",
+    "tijdvak::Presocraten",
+    "denker::Heraclitus",
+    "verwar::physis kryptesthai philei",
+  ]);
+  add("physis kryptesthai philei", "De natuur verbergt zich graag.", [
+    "hoofdstuk::T2",
+    "stroming::Presocraten",
+    "tijdvak::Presocraten",
+    "denker::Heraclitus",
+    "verwar::panta rhei",
+  ]);
+  add("a-lêtheia", "Onverborgenheid.", [
+    "hoofdstuk::T2",
+    "stroming::Eleaten",
+    "tijdvak::Presocraten",
+    "denker::Parmenides",
+  ]);
+  add("doxa (Plato)", "Mening.", [
+    "hoofdstuk::T4",
+    "stroming::Klassieke oudheid",
+    "tijdvak::Klassieke oudheid",
+    "denker::Plato",
+  ]);
+  add("phronêsis", "Praktische wijsheid.", [
+    "hoofdstuk::T5",
+    "stroming::Klassieke oudheid",
+    "tijdvak::Klassieke oudheid",
+    "denker::Aristoteles",
+  ]);
+  add("ataraxie", "Zielerust.", [
+    "hoofdstuk::T6",
+    "stroming::Epicurisme",
+    "tijdvak::Hellenisme",
+    "denker::Epicurus",
+  ]);
+  const notes = scopeNotesForGame(s, set.id, { mode: "all" });
+  for (let i = 0; i < 40; i++) {
+    const m = buildMatchRound(notes, { mode: "thinker", size: 5 });
+    assert.equal(new Set(m.pairs.map((p) => p.right)).size, m.pairs.length);
+  }
+  assert.equal(isMatchAnswerEqual("Aristoteles", "aristoteles"), true);
+  assert.equal(isMatchAnswerEqual("Aristoteles", "Plato"), false);
 });
