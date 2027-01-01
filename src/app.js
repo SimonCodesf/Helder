@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.73";
-import { icon } from "./icons.js?v=3.1.73";
-import { markdown } from "./markdown.js?v=3.1.73";
+} from "./utils.js?v=3.1.74";
+import { icon } from "./icons.js?v=3.1.74";
+import { markdown } from "./markdown.js?v=3.1.74";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   planImportUpdates,
-} from "./parser.js?v=3.1.73";
+} from "./parser.js?v=3.1.74";
 import {
   emptyCollection,
   validateCollection,
@@ -51,26 +51,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.73";
+} from "./model.js?v=3.1.74";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.73";
+} from "./storage.js?v=3.1.74";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.73";
+} from "./scheduler.js?v=3.1.74";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.73";
-import { guideView } from "./guide.js?v=3.1.73";
+} from "./study.js?v=3.1.74";
+import { guideView } from "./guide.js?v=3.1.74";
 import {
   prepareStep,
   startExploration,
@@ -81,27 +81,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.73";
+} from "./learning.js?v=3.1.74";
 import {
   chapterLabel,
   levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.73";
-import { studyScreen } from "./study-ui.js?v=3.1.73";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.73";
-import { emailView } from "./email-ui.js?v=3.1.73";
-import { setupSwipe } from "./swipe.js?v=3.1.73";
-import { CloudConnection } from "./cloud.js?v=3.1.73";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.73";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.73";
+} from "./curriculum.js?v=3.1.74";
+import { studyScreen } from "./study-ui.js?v=3.1.74";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.74";
+import { emailView } from "./email-ui.js?v=3.1.74";
+import { setupSwipe } from "./swipe.js?v=3.1.74";
+import { CloudConnection } from "./cloud.js?v=3.1.74";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.74";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.74";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.73";
+} from "./interface.js?v=3.1.74";
 import {
   routeURL,
   route,
@@ -112,7 +112,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.73";
+} from "./app-helpers.js?v=3.1.74";
 import {
   sidebarHTML,
   todayView,
@@ -120,13 +120,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.73";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.73";
+} from "./views.js?v=3.1.74";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.74";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.73";
+} from "./session-store.js?v=3.1.74";
 import {
   scopeNotesForGame,
   noteCardId,
@@ -139,8 +139,8 @@ import {
   buildLineRound,
   buildSprintRound,
   isMatchAnswerEqual,
-} from "./games.js?v=3.1.73";
-import { playLobbyView, playRoundView } from "./games-ui.js?v=3.1.73";
+} from "./games.js?v=3.1.74";
+import { playLobbyView, playRoundView } from "./games-ui.js?v=3.1.74";
 
 let cloud;
 let state,
@@ -618,8 +618,7 @@ function startGameRound(setId, type, opts = {}) {
       ...base,
       data,
       total: 1,
-      orderIds: data.items.map((i) => i.noteId),
-      selectedSwap: null,
+      orderIds: [],
       checked: false,
       wrongIds: [],
     };
@@ -640,7 +639,7 @@ function startGameRound(setId, type, opts = {}) {
       answered: null,
     };
   } else if (type === "detective") {
-    const data = buildDetectiveRound(notes);
+    const data = buildDetectiveRound(notes, { mode: opts.mode || "mix" });
     if (!data) {
       toast("Minstens 4 unieke denker:: tags nodig.");
       return;
@@ -663,8 +662,7 @@ function startGameRound(setId, type, opts = {}) {
       data,
       total: (data.hasChronology ? 1 : 0) + data.orderedItems.length,
       phase: data.hasChronology ? "order" : "match",
-      orderIds: data.items.map((i) => i.noteId),
-      selectedSwap: null,
+      orderIds: [],
       checked: false,
       wrongIds: [],
       matched: [],
@@ -1544,24 +1542,24 @@ async function handleClick(event) {
         renderApp();
         break;
       }
-      case "game-tl-select": {
+      case "game-tl-place": {
         if (!game || game.checked) break;
         const noteId = el.dataset.note;
-        if (!game.selectedSwap) {
-          game.selectedSwap = noteId;
-        } else if (game.selectedSwap === noteId) {
-          game.selectedSwap = null;
-        } else {
-          const i = game.orderIds.indexOf(game.selectedSwap);
-          const j = game.orderIds.indexOf(noteId);
-          if (i >= 0 && j >= 0) {
-            [game.orderIds[i], game.orderIds[j]] = [
-              game.orderIds[j],
-              game.orderIds[i],
-            ];
-          }
-          game.selectedSwap = null;
+        if (!game.orderIds.includes(noteId)) {
+          game.orderIds.push(noteId);
+          renderApp();
         }
+        break;
+      }
+      case "game-tl-remove": {
+        if (!game || game.checked) break;
+        game.orderIds = game.orderIds.filter((id) => id !== el.dataset.note);
+        renderApp();
+        break;
+      }
+      case "game-tl-reset": {
+        if (!game || game.checked) break;
+        game.orderIds = [];
         renderApp();
         break;
       }
@@ -1579,7 +1577,7 @@ async function handleClick(event) {
         break;
       }
       case "game-tl-check": {
-        if (!game) break;
+        if (!game || game.orderIds.length !== game.data.items.length) break;
         const res = checkTimelineOrder(game.data.items, game.orderIds);
         game.checked = true;
         game.wrongIds = res.wrongIds;
@@ -2799,7 +2797,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.73");
+        const response = await fetch("./data/starter.json?v=3.1.74");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {

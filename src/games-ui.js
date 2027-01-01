@@ -1,10 +1,10 @@
 // Calm, mobile- and E-ink-friendly UI for Helder's Spelen mode.
-import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.73";
-import { icon } from "./icons.js?v=3.1.73";
-import { markdown } from "./markdown.js?v=3.1.73";
-import { button, routeURL } from "./app-helpers.js?v=3.1.73";
-import { chapterLabel, facet, levelLabel } from "./curriculum.js?v=3.1.73";
-import { availableGames } from "./games.js?v=3.1.73";
+import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.74";
+import { icon } from "./icons.js?v=3.1.74";
+import { markdown } from "./markdown.js?v=3.1.74";
+import { button, routeURL } from "./app-helpers.js?v=3.1.74";
+import { chapterLabel, facet, levelLabel } from "./curriculum.js?v=3.1.74";
+import { availableGames } from "./games.js?v=3.1.74";
 
 function scopeHeader(state, set, gameScope, notesCount) {
   const activeNotes = state.notes.filter(
@@ -77,11 +77,27 @@ export function playLobbyView(state, set, notes, gameScope) {
                       <select class="game-inline-select" id="game-intruder-axis" aria-label="As">${g.axes.map((a) => `<option value="${e(a.axis)}">${e(a.label)}</option>`).join("")}</select>
                       <button type="button" class="btn soft" data-action="game-start" data-game="intruder">Start</button>
                     </div>`
-                  : g.enabled && g.id === "line"
+                  : g.enabled && g.id === "detective"
                     ? `<div class="game-card-opts">
-                        <select class="game-inline-select" id="game-line-name" aria-label="Themalijn">${g.lines.map((l) => `<option value="${e(l.name)}">${e(l.name)} (${l.count})</option>`).join("")}</select>
-                        <button type="button" class="btn soft" data-action="game-start" data-game="line">Start</button>
+                        <button type="button" class="btn soft" data-action="game-start" data-game="detective" data-mode="mix">Mix</button>
+                        ${g.hasQuotes ? `<button type="button" class="btn soft" data-action="game-start" data-game="detective" data-mode="quotes">Uitspraken</button>` : ""}
+                        ${g.hasTerms ? `<button type="button" class="btn soft" data-action="game-start" data-game="detective" data-mode="terms">Termen</button>` : ""}
                       </div>`
+                    : g.enabled && g.id === "line"
+                      ? `<div class="game-card-opts">
+                          <select class="game-inline-select" id="game-line-name" aria-label="Themalijn">${(() => {
+                            const themeLines = g.lines.filter(
+                              (l) => l.source === "lijn",
+                            );
+                            const termLines = g.lines.filter(
+                              (l) => l.source !== "lijn",
+                            );
+                            const opt = (l) =>
+                              `<option value="${e(l.id)}">${e(l.label)} (${l.count})</option>`;
+                            return `${themeLines.length ? `<optgroup label="Themalijnen (denkers)">${themeLines.map(opt).join("")}</optgroup>` : ""}${termLines.length ? `<optgroup label="Termen per stroming/tijdvak">${termLines.map(opt).join("")}</optgroup>` : ""}`;
+                          })()}</select>
+                          <button type="button" class="btn soft" data-action="game-start" data-game="line">Start</button>
+                        </div>`
                     : g.enabled
                       ? `<div class="game-card-opts">${button("Start", "game-start", "soft", `data-game="${g.id}"`, "play")}</div>`
                       : `<p class="small muted game-disabled-reason">${e(g.reason)}</p>`;
@@ -224,20 +240,28 @@ function sortBody(g) {
 
 function timelineBody(g, items = g.data.items, orderIds = g.orderIds) {
   const byId = new Map(items.map((i) => [i.noteId, i]));
+  const placedSet = new Set(orderIds);
+  const unplaced = items.filter((i) => !placedSet.has(i.noteId));
   const wrongSet = new Set(g.wrongIds ?? []);
+  const allPlaced = orderIds.length === items.length;
   const feedback = g.feedback
     ? `<div class="game-feedback ${g.feedback.ok ? "is-ok" : "is-wrong"}" role="status"><strong>${g.feedback.ok ? "Volgorde klopt." : "Nog even schuiven."}</strong> ${e(g.feedback.text)}</div>`
     : "";
   return `${feedback}
-  <p class="small muted game-hint">Zet van <strong>oud (boven)</strong> naar <strong>nieuw (onder)</strong>. Gebruik de pijltjes of tik twee items aan om te wisselen.</p>
+  <p class="small muted game-hint">${
+    g.checked
+      ? "Controleer de volgorde en eeuwaanduidingen."
+      : allPlaced
+        ? "Alles staat op de as — tik op een rij om terug te zetten, of controleer."
+        : `Tik de kaarten hieronder aan van <strong>oud → nieuw</strong> (${orderIds.length}/${items.length} geplaatst).`
+  }</p>
   <ol class="timeline-list">
     ${orderIds
       .map((id, idx) => {
         const item = byId.get(id);
-        const sel = g.selectedSwap === id;
         const wrong = wrongSet.has(id);
-        return `<li class="timeline-row ${sel ? "is-selected" : ""} ${wrong ? "is-wrong" : ""}">
-          <button type="button" class="timeline-pick" data-action="game-tl-select" data-note="${e(id)}">
+        return `<li class="timeline-row ${wrong ? "is-wrong" : ""}">
+          <button type="button" class="timeline-pick" data-action="game-tl-remove" data-note="${e(id)}" ${g.checked ? "disabled" : ""} title="Terugzetten naar de lijst">
             <span class="timeline-num">${idx + 1}</span>
             <div>
               <strong>${e(item.label)}</strong>
@@ -245,16 +269,38 @@ function timelineBody(g, items = g.data.items, orderIds = g.orderIds) {
               ${g.checked && item.centuryLabel ? `<span class="pill timeline-century">${e(item.centuryLabel)}</span>` : ""}
             </div>
           </button>
-          <div class="timeline-arrows">
-            <button type="button" class="icon-button" data-action="game-tl-move" data-index="${idx}" data-dir="-1" aria-label="Omhoog" ${idx === 0 || g.checked ? "disabled" : ""}>${icon("down", "flip-up")}</button>
-            <button type="button" class="icon-button" data-action="game-tl-move" data-index="${idx}" data-dir="1" aria-label="Omlaag" ${idx === orderIds.length - 1 || g.checked ? "disabled" : ""}>${icon("down")}</button>
-          </div>
+          ${
+            g.checked
+              ? ""
+              : `<div class="timeline-arrows">
+                  <button type="button" class="icon-button" data-action="game-tl-move" data-index="${idx}" data-dir="-1" aria-label="Omhoog" ${idx === 0 ? "disabled" : ""}>${icon("down", "flip-up")}</button>
+                  <button type="button" class="icon-button" data-action="game-tl-move" data-index="${idx}" data-dir="1" aria-label="Omlaag" ${idx === orderIds.length - 1 ? "disabled" : ""}>${icon("down")}</button>
+                </div>`
+          }
         </li>`;
       })
       .join("")}
   </ol>
+  ${
+    !g.checked && unplaced.length
+      ? `<div class="timeline-pool" aria-label="Nog te plaatsen">
+          ${unplaced
+            .map(
+              (item) =>
+                `<button type="button" class="timeline-pool-btn" data-action="game-tl-place" data-note="${e(item.noteId)}"><strong>${e(item.label)}</strong>${item.thinker && item.thinker !== item.label ? `<span class="small muted"> · ${e(item.thinker)}</span>` : ""}</button>`,
+            )
+            .join("")}
+        </div>`
+      : ""
+  }
   <div class="actions game-actions">
-    ${g.checked ? (g.nextStep ? button(g.nextStepLabel || "Volgende stap", "game-line-next", "primary", "", "arrow") : button("Afronden", "game-finish", "primary", "", "check")) : button("Controleer volgorde", "game-tl-check", "primary", "", "check")}
+    ${
+      g.checked
+        ? g.nextStep
+          ? button(g.nextStepLabel || "Volgende stap", "game-line-next", "primary", "", "arrow")
+          : button("Afronden", "game-finish", "primary", "", "check")
+        : `${orderIds.length ? button("Opnieuw", "game-tl-reset", "ghost", "", "refresh") : ""}${button("Controleer volgorde", "game-tl-check", "primary", allPlaced ? "" : "disabled", "check")}`
+    }
   </div>`;
 }
 
@@ -386,8 +432,11 @@ export function playRoundView(state, set, g) {
     meta = `${done}/${g.queue.length} kaarten`;
     body = sortBody(g);
   } else if (g.type === "timeline") {
-    pct = g.checked ? 100 : 40;
-    meta = `${g.data.items.length} op de as`;
+    pct =
+      g.checked
+        ? 100
+        : Math.round((g.orderIds.length / Math.max(1, g.data.items.length)) * 80);
+    meta = `${g.orderIds.length}/${g.data.items.length} op de as`;
     body = timelineBody(g);
   } else if (g.type === "intruder") {
     pct = (g.index / g.data.questions.length) * 100;

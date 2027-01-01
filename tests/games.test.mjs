@@ -183,7 +183,7 @@ test("sort, timeline, intruder, detective, line and sprint produce unambiguous r
     assert.equal(q.options.filter((o) => o.noteId === q.intruderId).length, 1);
   }
 
-  const det = buildDetectiveRound(notes, { questions: 4 });
+  const det = buildDetectiveRound(notes, { mode: "quotes", questions: 4 });
   assert.equal(det.questions[0].isQuote, true);
   for (const q of det.questions) {
     assert.equal(new Set(q.choices).size, 4);
@@ -268,4 +268,66 @@ test("match never puts duplicate thinkers together via verwar:: and intruder avo
   }
   assert.equal(isMatchAnswerEqual("Aristoteles", "aristoteles"), true);
   assert.equal(isMatchAnswerEqual("Aristoteles", "Plato"), false);
+});
+
+test("match keeps full definition text, detective supports mix/quotes/terms, and lines support term tracks", () => {
+  const s = emptyCollection();
+  const set = newSet(s, { title: "AMF" });
+  const longBack =
+    "Aristoteles (kl. oudheid, 4e e. v.C.). Praktische wijsheid die het juiste midden bepaalt in concrete situaties; zonder vaste formule maar door ervaring en oordeelsvermogen gevormd.";
+  const add = (front, back, tags) =>
+    upsertNote(s, set.id, { kind: "basic", front, back, tags });
+  add("phronêsis", longBack, [
+    "begrip",
+    "hoofdstuk::T5",
+    "stroming::Klassieke oudheid",
+    "denker::Aristoteles",
+    "eeuw::-4",
+  ]);
+  add("doxa (Plato)", "Zintuiglijke mening.", [
+    "begrip",
+    "hoofdstuk::T4",
+    "stroming::Klassieke oudheid",
+    "denker::Plato",
+    "eeuw::-5..-4",
+  ]);
+  add("epistêmê", "Zekere kennis van de Ideeën.", [
+    "begrip",
+    "hoofdstuk::T4",
+    "stroming::Klassieke oudheid",
+    "denker::Plato",
+    "eeuw::-5..-4",
+  ]);
+  add("panta rhei", "Alles stroomt.", [
+    "uitspraak",
+    "hoofdstuk::T2",
+    "stroming::Presocraten",
+    "denker::Heraclitus",
+    "eeuw::-6..-5",
+  ]);
+  add("a-lêtheia", "Onverborgenheid.", [
+    "begrip",
+    "hoofdstuk::T2",
+    "stroming::Eleaten",
+    "denker::Parmenides",
+    "eeuw::-6..-5",
+  ]);
+  const notes = scopeNotesForGame(s, set.id, { mode: "all" });
+
+  const matchDef = buildMatchRound(notes, { mode: "def", size: 5 });
+  const phro = matchDef.pairs.find((p) => p.left === "phronêsis");
+  assert.equal(phro.right, longBack);
+
+  const detQuotes = buildDetectiveRound(notes, { mode: "quotes", questions: 4 });
+  assert.ok(detQuotes.questions.every((q) => q.isQuote));
+  const detTerms = buildDetectiveRound(notes, { mode: "terms", questions: 4 });
+  assert.ok(detTerms.questions.every((q) => !q.isQuote));
+  const detMix = buildDetectiveRound(notes, { mode: "mix", questions: 4 });
+  assert.ok(detMix.questions.some((q) => q.isQuote));
+  assert.ok(detMix.questions.some((q) => !q.isQuote));
+
+  const termLine = buildLineRound(notes, "stroming::Klassieke oudheid");
+  assert.ok(termLine);
+  assert.equal(termLine.orderedItems.length, 3);
+  assert.equal(termLine.source, "stroming");
 });

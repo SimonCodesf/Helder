@@ -1,9 +1,9 @@
 // Pure game generators and validators for Helder's Spelen mode.
 // Games never mutate FSRS schedules or guess answers from vague prose:
 // distractors and groupings come strictly from explicit tags/fields.
-import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.73";
-import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.73";
-import { retrievability, State } from "./scheduler.js?v=3.1.73";
+import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.74";
+import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.74";
+import { retrievability, State } from "./scheduler.js?v=3.1.74";
 
 export function parseCentury(raw) {
   const s = String(raw ?? "").trim();
@@ -43,9 +43,8 @@ function parseOrder(note) {
   return Number.isFinite(n) ? n : null;
 }
 
-function shortText(text, max = 110) {
-  const clean = stripImages(text).replace(/\s+/g, " ").trim();
-  return clean.length > max ? clean.slice(0, max - 1) + "…" : clean;
+function cleanText(text) {
+  return stripImages(text).replace(/\s+/g, " ").trim();
 }
 
 export function noteCardId(state, noteId) {
@@ -135,21 +134,60 @@ export function availableSortAxes(notes, set = null) {
 }
 
 export function availableLines(notes) {
-  const counts = new Map();
+  const lineCounts = new Map();
   for (const n of notes) {
     for (const line of facets(n, "lijn")) {
-      counts.set(line, (counts.get(line) ?? 0) + 1);
+      lineCounts.set(line, (lineCounts.get(line) ?? 0) + 1);
     }
   }
-  return [...counts.entries()]
+  const result = [...lineCounts.entries()]
     .filter(([, count]) => count >= 3)
     .sort((a, b) => a[0].localeCompare(b[0], "nl"))
-    .map(([name, count]) => ({ name, count }));
+    .map(([name, count]) => ({
+      id: `lijn::${name}`,
+      source: "lijn",
+      name,
+      label: name,
+      count,
+    }));
+  // Also unlock term-based chronological lines from stroming:: and tijdvak::
+  for (const [axis, axisLabel] of [
+    ["stroming", "Stroming"],
+    ["tijdvak", "Tijdvak"],
+  ]) {
+    const counts = new Map();
+    for (const n of notes) {
+      const val = facet(n, axis);
+      if (!val) continue;
+      if (!parseCentury(facet(n, "eeuw"))) continue;
+      const tags = n.tags ?? [];
+      if (!tags.includes("begrip") && !tags.includes("uitspraak")) continue;
+      counts.set(val, (counts.get(val) ?? 0) + 1);
+    }
+    for (const [name, count] of [...counts.entries()].sort((a, b) =>
+      a[0].localeCompare(b[0], "nl"),
+    )) {
+      if (count >= 3) {
+        result.push({
+          id: `${axis}::${name}`,
+          source: axis,
+          name,
+          label: `${axisLabel}: ${name} (termen)`,
+          count,
+        });
+      }
+    }
+  }
+  return result;
 }
 
 export function availableGames(state, set, notes) {
   const withThinker = notes.filter((n) => facet(n, "denker"));
   const uniqueThinkers = new Set(withThinker.map((n) => facet(n, "denker")));
+  const quoteThinkers = withThinker.filter((n) =>
+    (n.tags ?? []).includes("uitspraak"),
+  ).length;
+  const termThinkers = withThinker.length - quoteThinkers;
   const withCentury = notes.filter((n) => parseCentury(facet(n, "eeuw")));
   const sortAxes = availableSortAxes(notes, set);
   const lines = availableLines(notes);
@@ -228,9 +266,11 @@ export function availableGames(state, set, notes) {
       id: "detective",
       phase: 2,
       title: "Wie zou dit zeggen?",
-      desc: "Herken de juiste denker bij een uitspraak of kernpositie uit verschillende hoofdstukken.",
+      desc: "Herken de juiste denker bij uitspraken, begrippen of beide door elkaar.",
       duration: "2–3 min",
       enabled: withThinker.length >= 4 && uniqueThinkers.size >= 4,
+      hasQuotes: quoteThinkers > 0,
+      hasTerms: termThinkers > 0,
       reason:
         withThinker.length < 4 || uniqueThinkers.size < 4
           ? "Minstens 4 unieke denker:: tags nodig."
@@ -240,12 +280,12 @@ export function availableGames(state, set, notes) {
       id: "line",
       phase: 2,
       title: "De Grote Lijn",
-      desc: "Bouw een themalijn (bv. universalia of rede & geloof) chronologisch op en koppel elke verschuiving.",
+      desc: "Bouw een themalijn (denkers of termen per stroming/tijdvak) chronologisch op en koppel elke kern.",
       duration: "3–4 min",
       enabled: lines.length > 0,
       reason:
         lines.length === 0
-          ? "Minstens 3 kaarten met dezelfde lijn:: tag nodig."
+          ? "Minstens 3 kaarten met dezelfde lijn::, stroming:: of tijdvak:: tag nodig."
           : "",
       lines,
     },
@@ -278,7 +318,7 @@ export function buildMatchRound(
   const usedIds = new Set();
   const usedRight = new Set();
   const rightValue = (n) =>
-    mode === "thinker" ? facet(n, "denker") : shortText(n.back, 96);
+    mode === "thinker" ? facet(n, "denker") : cleanText(n.back);
   const canAdd = (n) => {
     if (!n || usedIds.has(n.id)) return false;
     const rv = normalize(rightValue(n));
@@ -385,7 +425,7 @@ export function buildSortRound(
     shuffle(list, random).map((n) => ({
       noteId: n.id,
       front: stripImages(n.front),
-      back: shortText(n.back, 140),
+      back: cleanText(n.back),
       bucket: value,
       bucketLabel: axis === "hoofdstuk" ? chapterLabel(set, value) : value,
       thinker: facet(n, "denker"),
@@ -418,7 +458,7 @@ export function buildTimelineRound(
       noteId: n.id,
       label: stripImages(n.front),
       thinker: facet(n, "denker"),
-      back: shortText(n.back, 120),
+      back: cleanText(n.back),
       centuryRaw: raw,
       century,
       centuryLabel: formatCentury(century),
@@ -555,7 +595,7 @@ export function buildIntruderRound(
       front: stripImages(n.front),
       thinker: facet(n, "denker"),
       groupLabel: labelOf(facet(n, axis)),
-      back: shortText(n.back, 110),
+      back: cleanText(n.back),
     }));
     built.push({
       majLabel: labelOf(majVal),
@@ -568,10 +608,10 @@ export function buildIntruderRound(
   return built.length ? { type: "intruder", axis, questions: built } : null;
 }
 
-// 5. Wie zou dit zeggen? (quotes & terms -> 4 unique thinkers)
+// 5. Wie zou dit zeggen? (quotes, terms, or mix -> 4 unique thinkers)
 export function buildDetectiveRound(
   notes,
-  { questions = 6, random = Math.random } = {},
+  { questions = 6, mode = "mix", random = Math.random } = {},
 ) {
   const withThinker = notes.filter((n) => facet(n, "denker"));
   const thinkers = [...new Set(withThinker.map((n) => facet(n, "denker")))];
@@ -580,13 +620,29 @@ export function buildDetectiveRound(
     withThinker.filter((n) => (n.tags ?? []).includes("uitspraak")),
     random,
   );
-  const rest = shuffle(
+  const terms = shuffle(
     withThinker.filter((n) => !(n.tags ?? []).includes("uitspraak")),
     random,
   );
-  const ordered = [...quotes, ...rest].slice(0, questions);
+  let ordered;
+  if (mode === "quotes" && quotes.length) {
+    ordered = quotes.slice(0, questions);
+  } else if (mode === "terms" && terms.length) {
+    ordered = terms.slice(0, questions);
+  } else {
+    const half = Math.ceil(questions / 2);
+    const pickQ = quotes.slice(0, half);
+    const pickT = terms.slice(0, questions - pickQ.length);
+    const pickedIds = new Set([...pickQ, ...pickT].map((n) => n.id));
+    const filler = shuffle(
+      [...quotes, ...terms].filter((n) => !pickedIds.has(n.id)),
+      random,
+    );
+    ordered = shuffle([...pickQ, ...pickT, ...filler].slice(0, questions), random);
+  }
   return {
     type: "detective",
+    mode,
     questions: ordered.map((n) => {
       const answer = facet(n, "denker");
       const distractors = shuffle(
@@ -599,18 +655,35 @@ export function buildDetectiveRound(
         isQuote: (n.tags ?? []).includes("uitspraak"),
         answer,
         centuryLabel: formatCentury(facet(n, "eeuw")),
-        back: shortText(n.back, 140),
+        back: cleanText(n.back),
         choices: shuffle([answer, ...distractors], random),
       };
     }),
   };
 }
 
-// 6. De Grote Lijn (chronological ladder + core shift matching for a lijn:: theme)
-export function buildLineRound(notes, lineName, { random = Math.random } = {}) {
-  const members = notes.filter((n) => facets(n, "lijn").includes(lineName));
+// 6. De Grote Lijn (chronological ladder + core shift matching for lijn::, stroming:: or tijdvak::)
+export function buildLineRound(notes, lineSpec, { size = 6, random = Math.random } = {}) {
+  let source = "lijn";
+  let lineName = String(lineSpec ?? "");
+  const sep = lineName.indexOf("::");
+  if (sep > 0) {
+    source = lineName.slice(0, sep);
+    lineName = lineName.slice(sep + 2);
+  }
+  const members =
+    source === "lijn"
+      ? notes.filter((n) => facets(n, "lijn").includes(lineName))
+      : notes.filter((n) => {
+          if (facet(n, source) !== lineName) return false;
+          if (!parseCentury(facet(n, "eeuw"))) return false;
+          const tags = n.tags ?? [];
+          return tags.includes("begrip") || tags.includes("uitspraak");
+        });
   if (members.length < 3) return null;
-  const sorted = [...members].sort((a, b) => {
+  const sampled =
+    members.length > size ? shuffle(members, random).slice(0, size) : members;
+  const sorted = [...sampled].sort((a, b) => {
     const ca = parseCentury(facet(a, "eeuw"));
     const cb = parseCentury(facet(b, "eeuw"));
     if (ca && cb && ca.mid !== cb.mid) return ca.mid - cb.mid;
@@ -619,11 +692,11 @@ export function buildLineRound(notes, lineName, { random = Math.random } = {}) {
     if (oa != null && ob != null && oa !== ob) return oa - ob;
     return stripImages(a.front).localeCompare(stripImages(b.front), "nl");
   });
-  const items = sorted.slice(0, 6).map((n) => ({
+  const items = sorted.map((n) => ({
     noteId: n.id,
     label: stripImages(n.front),
     thinker: facet(n, "denker"),
-    back: shortText(n.back, 120),
+    back: cleanText(n.back),
     centuryRaw: facet(n, "eeuw"),
     century: parseCentury(facet(n, "eeuw")),
     centuryLabel: formatCentury(facet(n, "eeuw")),
@@ -632,7 +705,8 @@ export function buildLineRound(notes, lineName, { random = Math.random } = {}) {
   const hasChronology = items.filter((i) => i.century).length >= 3;
   return {
     type: "line",
-    lineName,
+    lineName: source === "lijn" ? lineName : `${lineName} (termen)`,
+    source,
     items: hasChronology ? shuffle(items, random) : items,
     orderedItems: items,
     hasChronology,

@@ -1106,6 +1106,32 @@
   display: flex;
   gap: 4px;
 }
+.timeline-pool {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.timeline-pool-btn {
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--canvas);
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.timeline-pool-btn:hover {
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+}
+:root[data-theme="eink"] .timeline-pool-btn:hover {
+  background: #efefef;
+  border-color: #000000;
+}
 .flip-up {
   transform: rotate(180deg);
 }

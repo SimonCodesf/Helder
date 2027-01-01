@@ -1,9 +1,9 @@
 // Note editor field rendering and reading helpers extracted from app.js.
-import { escapeHTML as e } from "./utils.js?v=3.1.73";
-import { icon } from "./icons.js?v=3.1.73";
-import { splitTags } from "./parser.js?v=3.1.73";
-import { explorationTerm } from "./learning.js?v=3.1.73";
-import { facet } from "./curriculum.js?v=3.1.73";
+import { escapeHTML as e } from "./utils.js?v=3.1.74";
+import { icon } from "./icons.js?v=3.1.74";
+import { splitTags } from "./parser.js?v=3.1.74";
+import { explorationTerm } from "./learning.js?v=3.1.74";
+import { facet } from "./curriculum.js?v=3.1.74";
 
 export function noteFields(note = {}) {
   const kind = note.kind || "basic",
