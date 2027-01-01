@@ -1,7 +1,8 @@
 // Pure UI and routing helpers shared across app.js, views.js, and modals.js.
-import { escapeHTML as e } from "./utils.js?v=3.1.71";
-import { icon } from "./icons.js?v=3.1.71";
-import { folderDescendants, folderPath } from "./model.js?v=3.1.71";
+import { escapeHTML as e } from "./utils.js?v=3.1.72";
+import { icon } from "./icons.js?v=3.1.72";
+import { folderDescendants, folderPath } from "./model.js?v=3.1.72";
+import { isInternalTag } from "./curriculum.js?v=3.1.72";
 
 export const routeURL = (type, id = "") =>
   `#/${type}${id ? "/" + encodeURIComponent(id) : ""}`;
@@ -81,9 +82,7 @@ export function tagOptions(notes, selectedTag = "") {
       ...new Set(
         notes
           .flatMap((n) => n.tags)
-          .filter(
-            (t) => !t.startsWith("niveau::") && !t.startsWith("hoofdstuk::"),
-          ),
+          .filter((t) => !isInternalTag(t)),
       ),
     ]
       .sort((a, b) => a.localeCompare(b, "nl", { numeric: true }))

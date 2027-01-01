@@ -1,7 +1,7 @@
 // Pure view renderers extracted from app.js. No state mutations or global listeners.
-import { escapeHTML as e, countLabel, stripImages, localDay } from "./utils.js?v=3.1.71";
-import { icon } from "./icons.js?v=3.1.71";
-import { markdown } from "./markdown.js?v=3.1.71";
+import { escapeHTML as e, countLabel, stripImages, localDay } from "./utils.js?v=3.1.72";
+import { icon } from "./icons.js?v=3.1.72";
+import { markdown } from "./markdown.js?v=3.1.72";
 import {
   folderPath,
   folderDescendants,
@@ -20,10 +20,11 @@ import {
   streakDays,
   dailyGrid,
   isAvailable,
-} from "./model.js?v=3.1.71";
-import { State } from "./scheduler.js?v=3.1.71";
+} from "./model.js?v=3.1.72";
+import { State } from "./scheduler.js?v=3.1.72";
 import {
   facet,
+  isInternalTag,
   structureFor,
   archivedChaptersFor,
   archivedNoteCount,
@@ -32,15 +33,15 @@ import {
   resumeLevel,
   resumeChapter,
   lastActive,
-} from "./curriculum.js?v=3.1.71";
+} from "./curriculum.js?v=3.1.72";
 import {
   progressStrip,
   courseStructure,
   folderTile,
   groupStrip,
-} from "./curriculum-ui.js?v=3.1.71";
-import { cloudPanel } from "./cloud-ui.js?v=3.1.71";
-import { statusButton } from "./interface.js?v=3.1.71";
+} from "./curriculum-ui.js?v=3.1.72";
+import { cloudPanel } from "./cloud-ui.js?v=3.1.72";
+import { statusButton } from "./interface.js?v=3.1.72";
 import {
   routeURL,
   route,
@@ -50,7 +51,7 @@ import {
   actionScope,
   emptyHTML,
   tagOptions,
-} from "./app-helpers.js?v=3.1.71";
+} from "./app-helpers.js?v=3.1.72";
 
 function navLink(currentRoute, type, name, ico, id = "", count = "") {
   return `<a class="nav-item${currentRoute.type === type && currentRoute.id === id ? " active" : ""}" href="${routeURL(type, id)}">${icon(ico)}<span>${e(name)}</span>${count !== "" ? `<span class="nav-count">${count}</span>` : ""}</a>`;
@@ -282,9 +283,7 @@ function noteRow(state, note, cardsByNote = null) {
         c.schedule.due <= Date.now() &&
         isAvailable(c),
     );
-  const generic = note.tags.filter(
-    (t) => !t.startsWith("niveau::") && !t.startsWith("hoofdstuk::"),
-  );
+  const generic = note.tags.filter((t) => !isInternalTag(t));
   return `<article class="note-row"><div class="note-title"><strong>${e(stripImages(note.front))}</strong><div class="tags">${level ? `<span class="pill blue">${e(levelLabel(set, level))}</span>` : ""}${chapter ? `<span class="pill">${e(chapterLabel(set, chapter))}</span>` : ""}${generic
     .slice(0, 3)
     .map((t) => `<a class="tag-link" href="${routeURL("tag", t)}">${e(t)}</a>`)
@@ -368,7 +367,7 @@ export function notesView(state, ui, r) {
   const subtitle =
     set?.description ||
     (r.type === "difficult" ? "Kaarten die je vaker moeilijk vond." : "");
-  return `<div class="page set-page"><header class="page-head"><div><div class="breadcrumb"><a href="#/library">Bibliotheek</a>${set?.folderId ? `<span>/</span><a href="${routeURL("folder", set.folderId)}">${e(folderPath(state, set.folderId).replaceAll("::", " / "))}</a>` : ""}</div><h1>${e(scopeTitle(state, scope))}</h1>${subtitle ? `<p>${e(subtitle)}</p>` : ""}</div><div class="head-actions detail-actions">${set ? button('<span class="btn-label">Kaarten toevoegen</span>', "add-cards", "detail-action", `data-id="${e(set.id)}" aria-label="Kaarten toevoegen"`, "plus") + button('<span class="btn-label">Set beheren</span>', "edit-set", "detail-action", `data-id="${e(set.id)}" aria-label="Set beheren"`, "more") : ""}</div></header>${hasStructure ? `<nav class="course-tabs" aria-label="Setweergave"><button class="${overview ? "active" : ""}" data-action="course-tab" data-view="overview" aria-pressed="${overview}">Overzicht</button><button class="${!overview ? "active" : ""}" data-action="course-tab" data-view="cards" aria-pressed="${!overview}">Kaarten <span>${allNotes.length}</span></button></nav>` : ""}${onlyArchived ? `<p class="small muted">Alle hoofdstukken zijn gearchiveerd (${archivedCount} ${archivedCount === 1 ? "notitie" : "notities"} bewaard).</p>` : `<div class="set-study-actions">${set && hasStructure ? setContinue(state, ui, set, selectedScope) : button("Leren", "start-learn", "primary large", actionScope(selectedScope), "arrow")}${button("Flashcards", "start-flash", "large", actionScope(selectedScope), "stack")}</div><div class="set-study-meta"><span class="small muted">${s.due} te herhalen${s.learning ? ` · ${s.learning} in leren` : ""}${archivedCount ? ` · ${archivedCount} gearchiveerd` : ""}</span><div class="practice-modes">${button("Verkennen", "start-explore", "ghost", actionScope(selectedScope), "book")}${button("Toepassen", "start-transfer", "ghost", actionScope(selectedScope), "bulb")}</div></div>`}
+  return `<div class="page set-page"><header class="page-head"><div><div class="breadcrumb"><a href="#/library">Bibliotheek</a>${set?.folderId ? `<span>/</span><a href="${routeURL("folder", set.folderId)}">${e(folderPath(state, set.folderId).replaceAll("::", " / "))}</a>` : ""}</div><h1>${e(scopeTitle(state, scope))}</h1>${subtitle ? `<p>${e(subtitle)}</p>` : ""}</div><div class="head-actions detail-actions">${set ? button('<span class="btn-label">Kaarten toevoegen</span>', "add-cards", "detail-action", `data-id="${e(set.id)}" aria-label="Kaarten toevoegen"`, "plus") + button('<span class="btn-label">Set beheren</span>', "edit-set", "detail-action", `data-id="${e(set.id)}" aria-label="Set beheren"`, "more") : ""}</div></header>${hasStructure ? `<nav class="course-tabs" aria-label="Setweergave"><button class="${overview ? "active" : ""}" data-action="course-tab" data-view="overview" aria-pressed="${overview}">Overzicht</button><button class="${!overview ? "active" : ""}" data-action="course-tab" data-view="cards" aria-pressed="${!overview}">Kaarten <span>${allNotes.length}</span></button></nav>` : ""}${onlyArchived ? `<p class="small muted">Alle hoofdstukken zijn gearchiveerd (${archivedCount} ${archivedCount === 1 ? "notitie" : "notities"} bewaard).</p>` : `<div class="set-study-actions">${set && hasStructure ? setContinue(state, ui, set, selectedScope) : button("Leren", "start-learn", "primary large", actionScope(selectedScope), "arrow")}${button("Flashcards", "start-flash", "large", actionScope(selectedScope), "stack")}</div><div class="set-study-meta"><span class="small muted">${s.due} te herhalen${s.learning ? ` · ${s.learning} in leren` : ""}${archivedCount ? ` · ${archivedCount} gearchiveerd` : ""}</span><div class="practice-modes">${button("Verkennen", "start-explore", "ghost", actionScope(selectedScope), "book")}${button("Toepassen", "start-transfer", "ghost", actionScope(selectedScope), "bulb")}${set ? button("Spelen", "open-play", "ghost", `data-id="${e(set.id)}"`, "play") : ""}</div></div>`}
   ${overview ? courseStructure(state, set, ui, button, actionScope) : `<div class="toolbar course-filters"><label class="search-field">${icon("search")}<input type="search" id="live-query" data-live-search="notes" placeholder="Zoek een kaart…" aria-label="Kaarten zoeken" value="${e(ui.query)}"></label>${structure.levels.length ? `<select id="level-filter" aria-label="Niveau"><option value="">Alle niveaus</option>${structure.levels.map((v) => `<option value="${e(v)}" ${ui.level === v ? "selected" : ""}>${e(levelLabel(set, v))}</option>`).join("")}</select>` : ""}${hasFilterChapters ? `<select id="chapter-filter" aria-label="Hoofdstuk"><option value="">Alle hoofdstukken</option>${filterChapters.map((v) => `<option value="${e(v)}" ${ui.chapter === v ? "selected" : ""}>${e(chapterLabel(set, v))}</option>`).join("")}${allNotes.some((n) => !n.tags.some((t) => t.startsWith("hoofdstuk::"))) ? `<option value="__none" ${ui.chapter === "__none" ? "selected" : ""}>Zonder hoofdstuk</option>` : ""}${archivedChapters.length ? `<optgroup label="Gearchiveerd">${archivedChapters.map((v) => `<option value="${e(v)}" ${ui.chapter === v ? "selected" : ""}>${e(chapterLabel(set, v === "__none" ? "" : v))}</option>`).join("")}</optgroup>` : ""}</select>` : ""}<select id="tag-filter" aria-label="Overige tags">${tagOptions(allNotes, ui.tag)}</select></div>${viewingArchived ? `<div class="archive-banner"><span>${icon("archive")} Dit hoofdstuk is gearchiveerd. Het staat niet in Vandaag of je herhalingen.</span>${button("Herstellen", "unarchive-chapter", "soft", `data-id="${e(set.id)}" data-chapter="${e(ui.chapter)}"`, "undo")}</div>` : ""}<div class="section-head"><h2>Kaarten</h2><span class="small muted">${filtered.length} notities · ${scopeCards(state, selectedScope).length} kaarten</span>${set && ui.chapter && !viewingArchived ? button("Archiveren", "archive-chapter", "ghost", `data-id="${e(set.id)}" data-chapter="${e(ui.chapter)}"`, "archive") : ""}${set ? button("Hoofdstuk instellen", "bulk-chapter", "soft", `data-id="${e(set.id)}"`, "folder") : ""}</div>${shown.length ? `<div class="cards-list">${shown.map((n) => noteRow(state, n, cardsByNote)).join("")}</div><div class="pagination"><span>${ui.page * perPage + 1}–${Math.min((ui.page + 1) * perPage, filtered.length)} van ${filtered.length}</span><div class="actions">${button("Vorige", "page-prev", "", ui.page ? "" : "disabled", "back")}${button("Volgende", "page-next", "", (ui.page + 1) * perPage < filtered.length ? "" : "disabled", "chevron")}</div></div>` : emptyHTML("Geen kaarten in deze selectie.", "Kies een ander niveau of hoofdstuk, of maak een kaart.")}`}
   ${onlyArchived ? "" : `<div class="scope-practice">${button("Extra oefenen", "start-practice", "ghost", actionScope(selectedScope), "refresh")}</div>`}</div>`;
 }
@@ -385,5 +384,5 @@ export function settingsView(state, cloud, installPrompt) {
     )
     .join(
       "",
-    )}</select><span class="help">Hoger = vaker oefenen. Maximaal 3 maanden tussen herhalingen.</span></div><div class="check-field"><input type="checkbox" id="scaffold" name="scaffold" ${s.scaffold ? "checked" : ""}><label for="scaffold">Nieuwe stof eerst verkennen<div class="help">Daarna verdwijnen opties en uitleg.</div></label></div><div class="field"><label for="explore-size">Kaarten per verkenningsgroep</label><select id="explore-size" name="exploreSize">${[1, 3, 5].map((n) => `<option value="${n}" ${s.exploreSize === n ? "selected" : ""}>${n} ${n === 1 ? "kaart" : "kaarten"}</option>`).join("")}</select></div><div class="check-field"><input type="checkbox" id="application" name="application" ${s.application ? "checked" : ""}><label for="application">Toepassingen aanbieden<div class="help">Alleen als een kaart een eigen scenario heeft.</div></label></div><div class="check-field"><input type="checkbox" id="mix" name="mix" ${s.mix ? "checked" : ""}><label for="mix">Herhalingen door elkaar<div class="help">Nieuwe kaarten blijven per set op niveau.</div></label></div><div class="field"><label for="daily-goal">Rondes per dag</label><input type="number" id="daily-goal" name="dailyGoal" min="1" max="10" step="1" value="${s.dailyGoal ?? 1}" required></div><div class="check-field"><input type="checkbox" id="flash-shuffle" name="flashShuffle" ${s.flashShuffle !== false ? "checked" : ""}><label for="flash-shuffle">Flashcards husselen<div class="help">Uit = vaste volgorde.</div></label></div></section><section class="setting-section"><h2>Weergave</h2><div class="field"><label for="theme">Thema</label><select id="theme" name="theme"><option value="system" ${s.theme === "system" ? "selected" : ""}>Volg mijn apparaat</option><option value="light" ${s.theme === "light" ? "selected" : ""}>Licht</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Donker</option><option value="eink" ${s.theme === "eink" ? "selected" : ""}>E-ink (grijswaarden)</option></select><span class="help">E-ink: hoog contrast voor zwart-witschermen, geen animaties en geen automatische achtergrond-sync om je batterij te sparen. Blijft per apparaat.</span></div>${button("Opslaan", "submit-settings", "primary")}</section></form><section class="setting-section"><h2>Apparaten</h2><div id="cloud-panel">${cloudPanel(cloud, button)}</div></section><section class="setting-section"><h2>Gegevens</h2><p>Alles staat lokaal. Sync en back-ups zijn optioneel.</p><div class="actions">${button("Volledige back-up", "backup", "primary", "", "download")}${button("Back-up herstellen", "restore", "", "", "upload")}${button("Opslag beschermen", "persist", "", "", "lock")}</div><p class="backup-note">Laatste export: ${state.lastBackup ? e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.lastBackup))) : "nog geen back-up gemaakt"}.</p></section><section class="setting-section"><h2>App</h2><p>Installeer Helder op je beginscherm om offline te werken.</p><div class="actions">${installPrompt ? button("App installeren", "install", "soft", "", "download") : ""}<a class="btn" href="#/guide">${icon("help")} Uitleg</a></div><p class="backup-note">Helder 3.1.71 · ts-fsrs 5.4.2</p></section></div>`;
+    )}</select><span class="help">Hoger = vaker oefenen. Maximaal 3 maanden tussen herhalingen.</span></div><div class="check-field"><input type="checkbox" id="scaffold" name="scaffold" ${s.scaffold ? "checked" : ""}><label for="scaffold">Nieuwe stof eerst verkennen<div class="help">Daarna verdwijnen opties en uitleg.</div></label></div><div class="field"><label for="explore-size">Kaarten per verkenningsgroep</label><select id="explore-size" name="exploreSize">${[1, 3, 5].map((n) => `<option value="${n}" ${s.exploreSize === n ? "selected" : ""}>${n} ${n === 1 ? "kaart" : "kaarten"}</option>`).join("")}</select></div><div class="check-field"><input type="checkbox" id="application" name="application" ${s.application ? "checked" : ""}><label for="application">Toepassingen aanbieden<div class="help">Alleen als een kaart een eigen scenario heeft.</div></label></div><div class="check-field"><input type="checkbox" id="mix" name="mix" ${s.mix ? "checked" : ""}><label for="mix">Herhalingen door elkaar<div class="help">Nieuwe kaarten blijven per set op niveau.</div></label></div><div class="field"><label for="daily-goal">Rondes per dag</label><input type="number" id="daily-goal" name="dailyGoal" min="1" max="10" step="1" value="${s.dailyGoal ?? 1}" required></div><div class="check-field"><input type="checkbox" id="flash-shuffle" name="flashShuffle" ${s.flashShuffle !== false ? "checked" : ""}><label for="flash-shuffle">Flashcards husselen<div class="help">Uit = vaste volgorde.</div></label></div></section><section class="setting-section"><h2>Weergave</h2><div class="field"><label for="theme">Thema</label><select id="theme" name="theme"><option value="system" ${s.theme === "system" ? "selected" : ""}>Volg mijn apparaat</option><option value="light" ${s.theme === "light" ? "selected" : ""}>Licht</option><option value="dark" ${s.theme === "dark" ? "selected" : ""}>Donker</option><option value="eink" ${s.theme === "eink" ? "selected" : ""}>E-ink (grijswaarden)</option></select><span class="help">E-ink: hoog contrast voor zwart-witschermen, geen animaties en geen automatische achtergrond-sync om je batterij te sparen. Blijft per apparaat.</span></div>${button("Opslaan", "submit-settings", "primary")}</section></form><section class="setting-section"><h2>Apparaten</h2><div id="cloud-panel">${cloudPanel(cloud, button)}</div></section><section class="setting-section"><h2>Gegevens</h2><p>Alles staat lokaal. Sync en back-ups zijn optioneel.</p><div class="actions">${button("Volledige back-up", "backup", "primary", "", "download")}${button("Back-up herstellen", "restore", "", "", "upload")}${button("Opslag beschermen", "persist", "", "", "lock")}</div><p class="backup-note">Laatste export: ${state.lastBackup ? e(new Intl.DateTimeFormat("nl-BE", { dateStyle: "medium", timeStyle: "short" }).format(new Date(state.lastBackup))) : "nog geen back-up gemaakt"}.</p></section><section class="setting-section"><h2>App</h2><p>Installeer Helder op je beginscherm om offline te werken.</p><div class="actions">${installPrompt ? button("App installeren", "install", "soft", "", "download") : ""}<a class="btn" href="#/guide">${icon("help")} Uitleg</a></div><p class="backup-note">Helder 3.1.72 · ts-fsrs 5.4.2</p></section></div>`;
 }

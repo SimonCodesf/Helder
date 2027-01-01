@@ -4,14 +4,37 @@ import {
   stats,
   isChapterArchived,
   noteChapterKey,
-} from "./model.js?v=3.1.71";
-import { evidenceState } from "./learning.js?v=3.1.71";
+} from "./model.js?v=3.1.72";
+import { evidenceState } from "./learning.js?v=3.1.72";
+export const GAME_FACETS = [
+  "denker",
+  "stroming",
+  "tijdvak",
+  "eeuw",
+  "orde",
+  "lijn",
+  "verwar",
+];
+export function isInternalTag(tag) {
+  return (
+    tag.startsWith("niveau::") ||
+    tag.startsWith("hoofdstuk::") ||
+    GAME_FACETS.some((p) => tag.startsWith(p + "::"))
+  );
+}
 export function facet(note, prefix) {
   return (
-    note.tags
+    (note.tags ?? [])
       .find((t) => t.startsWith(prefix + "::"))
       ?.slice(prefix.length + 2) ?? ""
   );
+}
+export function facets(note, prefix) {
+  const head = prefix + "::";
+  return (note.tags ?? [])
+    .filter((t) => t.startsWith(head))
+    .map((t) => t.slice(head.length))
+    .filter(Boolean);
 }
 export function facetValues(notes, prefix) {
   return [...new Set(notes.map((n) => facet(n, prefix)).filter(Boolean))].sort(

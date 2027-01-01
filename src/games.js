@@ -1,0 +1,637 @@
+// Pure game generators and validators for Helder's Spelen mode.
+// Games never mutate FSRS schedules or guess answers from vague prose:
+// distractors and groupings come strictly from explicit tags/fields.
+import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.72";
+import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.72";
+import { retrievability, State } from "./scheduler.js?v=3.1.72";
+
+export function parseCentury(raw) {
+  const s = String(raw ?? "").trim();
+  const m = /^(-?\d{1,2})(?:\.\.(-?\d{1,2}))?$/.exec(s);
+  if (!m) return null;
+  const start = Number(m[1]);
+  const end = m[2] != null ? Number(m[2]) : start;
+  if (
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    start === 0 ||
+    end === 0 ||
+    start > end
+  )
+    return null;
+  return { start, end, mid: (start + end) / 2 };
+}
+
+export function formatCentury(raw) {
+  const c = typeof raw === "string" ? parseCentury(raw) : raw;
+  if (!c) return "";
+  const ord = (n) => `${Math.abs(n)}e`;
+  if (c.start === c.end) {
+    return `${ord(c.start)} e. ${c.start < 0 ? "v.C." : "n.C."}`;
+  }
+  if (c.start < 0 && c.end < 0)
+    return `${ord(c.start)}–${ord(c.end)} e. v.C.`;
+  if (c.start > 0 && c.end > 0)
+    return `${ord(c.start)}–${ord(c.end)} e. n.C.`;
+  return `${ord(c.start)} e. v.C.–${ord(c.end)} e. n.C.`;
+}
+
+function parseOrder(note) {
+  const raw = facet(note, "orde");
+  if (!raw) return null;
+  const n = Number(raw);
+  return Number.isFinite(n) ? n : null;
+}
+
+function shortText(text, max = 110) {
+  const clean = stripImages(text).replace(/\s+/g, " ").trim();
+  return clean.length > max ? clean.slice(0, max - 1) + "…" : clean;
+}
+
+export function noteCardId(state, noteId) {
+  return state.cards.find((c) => c.noteId === noteId)?.id ?? null;
+}
+
+export function scopeNotesForGame(
+  state,
+  setId,
+  { mode = "all", chapters = [], level = "" } = {},
+  now = Date.now(),
+) {
+  const set = state.sets.find((s) => s.id === setId);
+  if (!set) return [];
+  const archived = set.curriculum?.archived ?? {};
+  let notes = state.notes.filter((n) => {
+    if (n.setId !== setId) return false;
+    const ch = facet(n, "hoofdstuk") || "__none";
+    if (archived[ch] === true && !(mode === "chapters" && chapters.includes(ch)))
+      return false;
+    return true;
+  });
+  if (level) notes = notes.filter((n) => facet(n, "niveau") === level);
+  if (mode === "chapters" && chapters.length) {
+    const wanted = new Set(chapters);
+    notes = notes.filter((n) =>
+      wanted.has(facet(n, "hoofdstuk") || "__none"),
+    );
+  }
+  if (mode === "weak") {
+    const cardsByNote = new Map();
+    for (const c of state.cards) {
+      const list = cardsByNote.get(c.noteId);
+      if (list) list.push(c);
+      else cardsByNote.set(c.noteId, [c]);
+    }
+    const recentMiss = new Set();
+    const recentCutoff = now - 14 * 86400000;
+    for (const r of state.reviews ?? []) {
+      if (r.inactive) continue;
+      if (
+        (r.rating === 1 || r.rating === 2) &&
+        new Date(r.reviewedAt).getTime() >= recentCutoff
+      )
+        recentMiss.add(r.cardId);
+    }
+    const weak = notes.filter((n) => {
+      const cards = cardsByNote.get(n.id) ?? [];
+      return cards.some((c) => {
+        if (c.practiceMark === "unknown") return true;
+        if (recentMiss.has(c.id)) return true;
+        if (c.schedule.state === State.New) return false;
+        return retrievability(c.schedule, now) < 0.88;
+      });
+    });
+    if (weak.length) return weak;
+  }
+  return notes;
+}
+
+export function availableSortAxes(notes, set = null) {
+  const axes = [];
+  for (const [axis, label] of [
+    ["stroming", "Stroming"],
+    ["tijdvak", "Tijdvak"],
+    ["hoofdstuk", "Hoofdstuk"],
+  ]) {
+    const counts = new Map();
+    for (const n of notes) {
+      const val = facet(n, axis);
+      if (!val) continue;
+      counts.set(val, (counts.get(val) ?? 0) + 1);
+    }
+    const usable = [...counts.entries()].filter(([, c]) => c >= 1);
+    if (usable.length >= 2 && usable.reduce((s, [, c]) => s + c, 0) >= 4) {
+      axes.push({
+        axis,
+        label,
+        values: usable.map(([v]) => ({
+          value: v,
+          label: axis === "hoofdstuk" ? chapterLabel(set, v) : v,
+        })),
+      });
+    }
+  }
+  return axes;
+}
+
+export function availableLines(notes) {
+  const counts = new Map();
+  for (const n of notes) {
+    for (const line of facets(n, "lijn")) {
+      counts.set(line, (counts.get(line) ?? 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .filter(([, count]) => count >= 3)
+    .sort((a, b) => a[0].localeCompare(b[0], "nl"))
+    .map(([name, count]) => ({ name, count }));
+}
+
+export function availableGames(state, set, notes) {
+  const withThinker = notes.filter((n) => facet(n, "denker"));
+  const uniqueThinkers = new Set(withThinker.map((n) => facet(n, "denker")));
+  const withCentury = notes.filter((n) => parseCentury(facet(n, "eeuw")));
+  const sortAxes = availableSortAxes(notes, set);
+  const lines = availableLines(notes);
+  const intruderAxes = sortAxes.filter((a) => {
+    const counts = new Map();
+    for (const n of notes) {
+      const v = facet(n, a.axis);
+      if (v) counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+    return [...counts.values()].some((c) => c >= 3) && counts.size >= 2;
+  });
+  const hasThinkerIntruder = (() => {
+    const counts = new Map();
+    for (const n of withThinker) {
+      const v = facet(n, "denker");
+      counts.set(v, (counts.get(v) ?? 0) + 1);
+    }
+    return [...counts.values()].some((c) => c >= 3) && counts.size >= 2;
+  })();
+
+  return [
+    {
+      id: "match",
+      phase: 1,
+      title: "Koppel-bord",
+      desc: "Koppel 6 termen aan de juiste denker of korte definitie. Verwarrende buren komen bewust samen.",
+      duration: "2–3 min",
+      enabled: notes.length >= 4,
+      reason: notes.length < 4 ? "Minstens 4 kaarten nodig." : "",
+      hasThinkerMode: uniqueThinkers.size >= 4,
+    },
+    {
+      id: "sort",
+      phase: 1,
+      title: "Stromingen-sorteerder",
+      desc: "Zet termen en namen in de juiste bak — snel één voor één of op een groot overzichtsbord.",
+      duration: "2–4 min",
+      enabled: sortAxes.length > 0,
+      reason:
+        sortAxes.length === 0
+          ? "Voeg stroming::, tijdvak:: of hoofdstuk:: tags toe."
+          : "",
+      axes: sortAxes,
+    },
+    {
+      id: "timeline",
+      phase: 1,
+      title: "Tijdlijn-bouwer",
+      desc: "Zet 5 denkers of begrippen van oud naar nieuw op de as (met ruwe eeuwaanduiding).",
+      duration: "2 min",
+      enabled: withCentury.length >= 4,
+      reason:
+        withCentury.length < 4
+          ? "Minstens 4 kaarten met eeuw:: tag nodig."
+          : "",
+    },
+    {
+      id: "intruder",
+      phase: 2,
+      title: "De Indringer",
+      desc: "Vier kaarten, drie delen dezelfde stroming, tijdvak of denker. Wie hoort er niet bij?",
+      duration: "2 min",
+      enabled: intruderAxes.length > 0 || hasThinkerIntruder,
+      reason:
+        !intruderAxes.length && !hasThinkerIntruder
+          ? "Minstens 3 kaarten met dezelfde stroming::, tijdvak::, denker:: of hoofdstuk:: tag nodig."
+          : "",
+      axes: [
+        ...intruderAxes,
+        ...(hasThinkerIntruder
+          ? [{ axis: "denker", label: "Denker" }]
+          : []),
+      ],
+    },
+    {
+      id: "detective",
+      phase: 2,
+      title: "Wie zou dit zeggen?",
+      desc: "Herken de juiste denker bij een uitspraak of kernpositie uit verschillende hoofdstukken.",
+      duration: "2–3 min",
+      enabled: withThinker.length >= 4 && uniqueThinkers.size >= 4,
+      reason:
+        withThinker.length < 4 || uniqueThinkers.size < 4
+          ? "Minstens 4 unieke denker:: tags nodig."
+          : "",
+    },
+    {
+      id: "line",
+      phase: 2,
+      title: "De Grote Lijn",
+      desc: "Bouw een themalijn (bv. universalia of rede & geloof) chronologisch op en koppel elke verschuiving.",
+      duration: "3–4 min",
+      enabled: lines.length > 0,
+      reason:
+        lines.length === 0
+          ? "Minstens 3 kaarten met dezelfde lijn:: tag nodig."
+          : "",
+      lines,
+    },
+    {
+      id: "sprint",
+      phase: 2,
+      title: "2-Zinnen-Sprint",
+      desc: "5 willekeurige kaarten door elkaar: wie + 1 kernidee in je hoofd, omdraaien en afvinken.",
+      duration: "2 min",
+      enabled: notes.length >= 1,
+      reason: notes.length < 1 ? "Geen kaarten in deze selectie." : "",
+    },
+  ];
+}
+
+// 1. Koppel-bord: prioritizes verwar:: neighbors so easily confused pairs appear together.
+export function buildMatchRound(
+  notes,
+  { mode = "def", size = 6, random = Math.random } = {},
+) {
+  const usable = notes.filter((n) =>
+    mode === "thinker"
+      ? Boolean(facet(n, "denker"))
+      : Boolean(String(n.back ?? "").trim()),
+  );
+  if (usable.length < 2) return null;
+  const targetSize = Math.min(size, usable.length);
+  const byNorm = new Map(usable.map((n) => [normalize(n.front), n]));
+  const picked = [];
+  const usedIds = new Set();
+  const usedRight = new Set();
+  const rightValue = (n) =>
+    mode === "thinker" ? facet(n, "denker") : shortText(n.back, 96);
+  const canAdd = (n) => {
+    if (!n || usedIds.has(n.id)) return false;
+    const rv = normalize(rightValue(n));
+    if (!rv || usedRight.has(rv)) return false;
+    return true;
+  };
+  const add = (n) => {
+    usedIds.add(n.id);
+    usedRight.add(normalize(rightValue(n)));
+    picked.push(n);
+  };
+
+  // First pull in confusing neighbor pairs declared via verwar::.
+  for (const n of shuffle(usable, random)) {
+    if (picked.length + 2 > targetSize) break;
+    const neighbors = facets(n, "verwar")
+      .map((ref) => byNorm.get(normalize(ref)))
+      .filter((other) => other && other.id !== n.id);
+    if (!neighbors.length || !canAdd(n)) continue;
+    const other = neighbors.find((cand) => canAdd(cand));
+    if (!other) continue;
+    add(n);
+    add(other);
+  }
+
+  // Spread the rest across different chapters first.
+  const byChapter = new Map();
+  for (const n of shuffle(usable, random)) {
+    const ch = facet(n, "hoofdstuk") || "__none";
+    const list = byChapter.get(ch);
+    if (list) list.push(n);
+    else byChapter.set(ch, [n]);
+  }
+  const chapterQueues = shuffle([...byChapter.values()], random);
+  let progressed = true;
+  while (picked.length < targetSize && progressed) {
+    progressed = false;
+    for (const q of chapterQueues) {
+      while (q.length && !canAdd(q[0])) q.shift();
+      if (q.length && picked.length < targetSize) {
+        add(q.shift());
+        progressed = true;
+      }
+    }
+  }
+
+  const pairs = picked.map((n) => ({
+    noteId: n.id,
+    left: stripImages(n.front),
+    right: rightValue(n),
+    chapter: facet(n, "hoofdstuk"),
+    thinker: facet(n, "denker"),
+  }));
+  return {
+    type: "match",
+    mode,
+    pairs,
+    leftOrder: shuffle(
+      pairs.map((p) => p.noteId),
+      random,
+    ),
+    rightOrder: shuffle(
+      pairs.map((p) => p.noteId),
+      random,
+    ),
+  };
+}
+
+// 2. Stromingen- & Namen-sorteerder
+export function buildSortRound(
+  notes,
+  {
+    axis = "stroming",
+    set = null,
+    boardMode = "quick",
+    maxBuckets = 4,
+    maxItems = 12,
+    random = Math.random,
+  } = {},
+) {
+  const byVal = new Map();
+  for (const n of notes) {
+    const v = facet(n, axis);
+    if (!v) continue;
+    const list = byVal.get(v);
+    if (list) list.push(n);
+    else byVal.set(v, [n]);
+  }
+  const allBuckets = [...byVal.entries()].filter(([, list]) => list.length > 0);
+  if (allBuckets.length < 2) return null;
+  const chosenBuckets = shuffle(allBuckets, random).slice(
+    0,
+    Math.min(boardMode === "board" ? 6 : maxBuckets, allBuckets.length),
+  );
+  const buckets = chosenBuckets.map(([value]) => ({
+    value,
+    label: axis === "hoofdstuk" ? chapterLabel(set, value) : value,
+  }));
+  const pool = chosenBuckets.flatMap(([value, list]) =>
+    shuffle(list, random).map((n) => ({
+      noteId: n.id,
+      front: stripImages(n.front),
+      back: shortText(n.back, 140),
+      bucket: value,
+      bucketLabel: axis === "hoofdstuk" ? chapterLabel(set, value) : value,
+      thinker: facet(n, "denker"),
+    })),
+  );
+  const items = shuffle(pool, random).slice(
+    0,
+    Math.min(maxItems, pool.length),
+  );
+  return {
+    type: "sort",
+    axis,
+    boardMode,
+    buckets,
+    items,
+  };
+}
+
+// 3. Tijdlijn-bouwer: orders by rough century (and optional orde:: tie-breaker).
+export function buildTimelineRound(
+  notes,
+  { size = 5, random = Math.random } = {},
+) {
+  const dated = [];
+  for (const n of notes) {
+    const raw = facet(n, "eeuw");
+    const century = parseCentury(raw);
+    if (!century) continue;
+    dated.push({
+      noteId: n.id,
+      label: stripImages(n.front),
+      thinker: facet(n, "denker"),
+      back: shortText(n.back, 120),
+      centuryRaw: raw,
+      century,
+      centuryLabel: formatCentury(century),
+      order: parseOrder(n),
+    });
+  }
+  if (dated.length < 4) return null;
+  // Prefer distinct thinkers/labels so the timeline feels varied.
+  const picked = [];
+  const usedThinkers = new Set();
+  for (const item of shuffle(dated, random)) {
+    if (picked.length >= size) break;
+    const tk = item.thinker ? normalize(item.thinker) : "";
+    if (tk && usedThinkers.has(tk)) continue;
+    picked.push(item);
+    if (tk) usedThinkers.add(tk);
+  }
+  for (const item of shuffle(dated, random)) {
+    if (picked.length >= size) break;
+    if (!picked.some((p) => p.noteId === item.noteId)) picked.push(item);
+  }
+  const sorted = [...picked].sort(
+    (a, b) =>
+      a.century.mid - b.century.mid ||
+      (a.order ?? 9999) - (b.order ?? 9999) ||
+      a.label.localeCompare(b.label, "nl"),
+  );
+  return {
+    type: "timeline",
+    items: shuffle(picked, random),
+    expected: sorted.map((i) => i.noteId),
+  };
+}
+
+export function checkTimelineOrder(items, orderedIds) {
+  const byId = new Map(items.map((i) => [i.noteId, i]));
+  const ordered = orderedIds.map((id) => byId.get(id)).filter(Boolean);
+  let pairsOk = true;
+  const wrongIds = new Set();
+  for (let i = 0; i < ordered.length; i++) {
+    for (let j = i + 1; j < ordered.length; j++) {
+      const a = ordered[i];
+      const b = ordered[j];
+      const disjoint = a.century.end < b.century.start || b.century.end < a.century.start;
+      if (disjoint) {
+        if (a.century.mid > b.century.mid) {
+          pairsOk = false;
+          wrongIds.add(a.noteId);
+          wrongIds.add(b.noteId);
+        }
+      } else if (a.order != null && b.order != null && a.order !== b.order) {
+        if (a.order > b.order) {
+          pairsOk = false;
+          wrongIds.add(a.noteId);
+          wrongIds.add(b.noteId);
+        }
+      } else if (a.century.start > b.century.start && a.century.end > b.century.end) {
+        pairsOk = false;
+        wrongIds.add(a.noteId);
+        wrongIds.add(b.noteId);
+      }
+    }
+  }
+  return { correct: pairsOk, wrongIds: [...wrongIds] };
+}
+
+// 4. De Indringer: guaranteed unambiguous 3-vs-1 on the chosen facet axis.
+export function buildIntruderRound(
+  notes,
+  { axis = "stroming", set = null, questions = 5, random = Math.random } = {},
+) {
+  const byVal = new Map();
+  for (const n of notes) {
+    const v = facet(n, axis);
+    if (!v) continue;
+    const list = byVal.get(v);
+    if (list) list.push(n);
+    else byVal.set(v, [n]);
+  }
+  const eligibleGroups = [...byVal.entries()].filter(
+    ([, list]) => list.length >= 3,
+  );
+  if (!eligibleGroups.length || byVal.size < 2) return null;
+
+  const built = [];
+  const usedMaj = new Set();
+  for (let attempt = 0; attempt < questions * 6 && built.length < questions; attempt++) {
+    const groupPool = shuffle(eligibleGroups, random);
+    const pick =
+      groupPool.find(([v]) => !usedMaj.has(v)) ?? groupPool[0];
+    const [majVal, majNotes] = pick;
+    const trio = shuffle(majNotes, random).slice(0, 3);
+    const otherVals = shuffle(
+      [...byVal.entries()].filter(([v]) => v !== majVal),
+      random,
+    );
+    const otherNotes = otherVals.flatMap(([, list]) => list);
+    const intruder = shuffle(otherNotes, random).find((cand) => {
+      const candVal = facet(cand, axis);
+      if (candVal === majVal) return false;
+      // Ensure no secondary 3-vs-1 ambiguity on the same axis.
+      const four = [...trio, cand];
+      const counts = new Map();
+      for (const n of four) {
+        const v = facet(n, axis);
+        counts.set(v, (counts.get(v) ?? 0) + 1);
+      }
+      return counts.get(majVal) === 3 && counts.get(candVal) === 1;
+    });
+    if (!intruder) continue;
+    usedMaj.add(majVal);
+    const labelOf = (v) => (axis === "hoofdstuk" ? chapterLabel(set, v) : v);
+    const options = shuffle([...trio, intruder], random).map((n) => ({
+      noteId: n.id,
+      front: stripImages(n.front),
+      thinker: facet(n, "denker"),
+      groupLabel: labelOf(facet(n, axis)),
+      back: shortText(n.back, 110),
+    }));
+    built.push({
+      majLabel: labelOf(majVal),
+      intruderId: intruder.id,
+      intruderLabel: labelOf(facet(intruder, axis)),
+      intruderFront: stripImages(intruder.front),
+      options,
+    });
+  }
+  return built.length ? { type: "intruder", axis, questions: built } : null;
+}
+
+// 5. Wie zou dit zeggen? (quotes & terms -> 4 unique thinkers)
+export function buildDetectiveRound(
+  notes,
+  { questions = 6, random = Math.random } = {},
+) {
+  const withThinker = notes.filter((n) => facet(n, "denker"));
+  const thinkers = [...new Set(withThinker.map((n) => facet(n, "denker")))];
+  if (thinkers.length < 4) return null;
+  const quotes = shuffle(
+    withThinker.filter((n) => (n.tags ?? []).includes("uitspraak")),
+    random,
+  );
+  const rest = shuffle(
+    withThinker.filter((n) => !(n.tags ?? []).includes("uitspraak")),
+    random,
+  );
+  const ordered = [...quotes, ...rest].slice(0, questions);
+  return {
+    type: "detective",
+    questions: ordered.map((n) => {
+      const answer = facet(n, "denker");
+      const distractors = shuffle(
+        thinkers.filter((t) => t !== answer),
+        random,
+      ).slice(0, 3);
+      return {
+        noteId: n.id,
+        front: stripImages(n.front),
+        isQuote: (n.tags ?? []).includes("uitspraak"),
+        answer,
+        centuryLabel: formatCentury(facet(n, "eeuw")),
+        back: shortText(n.back, 140),
+        choices: shuffle([answer, ...distractors], random),
+      };
+    }),
+  };
+}
+
+// 6. De Grote Lijn (chronological ladder + core shift matching for a lijn:: theme)
+export function buildLineRound(notes, lineName, { random = Math.random } = {}) {
+  const members = notes.filter((n) => facets(n, "lijn").includes(lineName));
+  if (members.length < 3) return null;
+  const sorted = [...members].sort((a, b) => {
+    const ca = parseCentury(facet(a, "eeuw"));
+    const cb = parseCentury(facet(b, "eeuw"));
+    if (ca && cb && ca.mid !== cb.mid) return ca.mid - cb.mid;
+    const oa = parseOrder(a);
+    const ob = parseOrder(b);
+    if (oa != null && ob != null && oa !== ob) return oa - ob;
+    return stripImages(a.front).localeCompare(stripImages(b.front), "nl");
+  });
+  const items = sorted.slice(0, 6).map((n) => ({
+    noteId: n.id,
+    label: stripImages(n.front),
+    thinker: facet(n, "denker"),
+    back: shortText(n.back, 120),
+    centuryRaw: facet(n, "eeuw"),
+    century: parseCentury(facet(n, "eeuw")),
+    centuryLabel: formatCentury(facet(n, "eeuw")),
+    order: parseOrder(n),
+  }));
+  const hasChronology = items.filter((i) => i.century).length >= 3;
+  return {
+    type: "line",
+    lineName,
+    items: hasChronology ? shuffle(items, random) : items,
+    orderedItems: items,
+    hasChronology,
+  };
+}
+
+// 7. 2-Zinnen-Sprint: 5 quick recall cards across all chapters.
+export function buildSprintRound(
+  notes,
+  { size = 5, random = Math.random } = {},
+) {
+  if (!notes.length) return null;
+  const chosen = shuffle(notes, random).slice(0, Math.min(size, notes.length));
+  return {
+    type: "sprint",
+    items: chosen.map((n) => ({
+      noteId: n.id,
+      front: stripImages(n.front),
+      back: stripImages(n.back),
+      thinker: facet(n, "denker"),
+      chapter: facet(n, "hoofdstuk"),
+      centuryLabel: formatCentury(facet(n, "eeuw")),
+    })),
+  };
+}

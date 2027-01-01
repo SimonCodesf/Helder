@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.71";
-import { icon } from "./icons.js?v=3.1.71";
-import { markdown } from "./markdown.js?v=3.1.71";
+} from "./utils.js?v=3.1.72";
+import { icon } from "./icons.js?v=3.1.72";
+import { markdown } from "./markdown.js?v=3.1.72";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   planImportUpdates,
-} from "./parser.js?v=3.1.71";
+} from "./parser.js?v=3.1.72";
 import {
   emptyCollection,
   validateCollection,
@@ -51,26 +51,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.71";
+} from "./model.js?v=3.1.72";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.71";
+} from "./storage.js?v=3.1.72";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.71";
+} from "./scheduler.js?v=3.1.72";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.71";
-import { guideView } from "./guide.js?v=3.1.71";
+} from "./study.js?v=3.1.72";
+import { guideView } from "./guide.js?v=3.1.72";
 import {
   prepareStep,
   startExploration,
@@ -81,27 +81,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.71";
+} from "./learning.js?v=3.1.72";
 import {
   chapterLabel,
   levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.71";
-import { studyScreen } from "./study-ui.js?v=3.1.71";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.71";
-import { emailView } from "./email-ui.js?v=3.1.71";
-import { setupSwipe } from "./swipe.js?v=3.1.71";
-import { CloudConnection } from "./cloud.js?v=3.1.71";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.71";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.71";
+} from "./curriculum.js?v=3.1.72";
+import { studyScreen } from "./study-ui.js?v=3.1.72";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.72";
+import { emailView } from "./email-ui.js?v=3.1.72";
+import { setupSwipe } from "./swipe.js?v=3.1.72";
+import { CloudConnection } from "./cloud.js?v=3.1.72";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.72";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.72";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.71";
+} from "./interface.js?v=3.1.72";
 import {
   routeURL,
   route,
@@ -112,7 +112,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.71";
+} from "./app-helpers.js?v=3.1.72";
 import {
   sidebarHTML,
   todayView,
@@ -120,17 +120,33 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.71";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.71";
+} from "./views.js?v=3.1.72";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.72";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.71";
+} from "./session-store.js?v=3.1.72";
+import {
+  scopeNotesForGame,
+  noteCardId,
+  buildMatchRound,
+  buildSortRound,
+  buildTimelineRound,
+  checkTimelineOrder,
+  buildIntruderRound,
+  buildDetectiveRound,
+  buildLineRound,
+  buildSprintRound,
+} from "./games.js?v=3.1.72";
+import { playLobbyView, playRoundView } from "./games-ui.js?v=3.1.72";
 
 let cloud;
 let state,
   session = null,
+  game = null,
+  gameTimer = null,
+  gameScope = { mode: "all", chapters: [], level: "" },
   draft = null,
   lastArchiveUndo = null,
   preserveFilterOnce = false,
@@ -235,6 +251,7 @@ function renderApp({ keepFocus = false } = {}) {
     content = libraryView(state, ui, r);
   else if (["set", "tag", "difficult"].includes(r.type))
     content = notesView(state, ui, r);
+  else if (r.type === "play") content = playView(r.id);
   else if (r.type === "settings") content = settingsView(state, cloud, installPrompt);
   else if (r.type === "guide") content = guideView();
   else content = notFoundView();
@@ -242,7 +259,7 @@ function renderApp({ keepFocus = false } = {}) {
   syncInterface(r, stats(state));
   persistSession(session);
   refreshCloudUI();
-  document.title = `${r.type === "study" ? "Oefenen" : r.type === "today" ? "Vandaag" : r.type === "settings" ? "Instellingen" : r.type === "guide" ? "Zo werkt het" : r.type === "library" ? "Bibliotheek" : scopeTitle(routeScope(r))} · Helder`;
+  document.title = `${r.type === "study" ? "Oefenen" : r.type === "play" ? "Spelen" : r.type === "today" ? "Vandaag" : r.type === "settings" ? "Instellingen" : r.type === "guide" ? "Zo werkt het" : r.type === "library" ? "Bibliotheek" : scopeTitle(routeScope(r))} · Helder`;
   if (keepFocus && id) {
     const replacement = document.getElementById(id);
     if (replacement) {
@@ -476,6 +493,218 @@ function navigateBack() {
       ? routeURL(scope.type, scope.id)
       : "#/today";
   renderApp();
+}
+function stopGameTimer() {
+  if (gameTimer) {
+    clearInterval(gameTimer);
+    gameTimer = null;
+  }
+}
+async function flushGameLogs(g) {
+  if (!g?.pendingLogs?.length) return;
+  const entries = g.pendingLogs.splice(0);
+  await mutate(
+    (next) => {
+      next.activities ??= [];
+      for (const entry of entries) {
+        if (next.cards.some((c) => c.id === entry.cardId))
+          next.activities.push(entry);
+      }
+    },
+    { render: false },
+  );
+}
+function recordGameLog(g, noteId, success) {
+  const cardId = noteCardId(state, noteId);
+  if (!cardId) return;
+  g.pendingLogs.push({
+    id: uid(),
+    cardId,
+    time: Date.now(),
+    form: "practice",
+    round: "game",
+    gameType: g.type,
+    success: Boolean(success),
+  });
+}
+function startSprintTimer() {
+  stopGameTimer();
+  if (!game || game.type !== "sprint" || game.revealed || game.finished) return;
+  if (state?.settings?.theme === "eink") return;
+  gameTimer = setInterval(() => {
+    if (!game || game.type !== "sprint" || game.revealed || game.finished) {
+      stopGameTimer();
+      return;
+    }
+    game.remaining = Math.max(0, game.remaining - 1);
+    const bar = $(".sprint-timer span");
+    if (bar) bar.style.width = `${(game.remaining / 25) * 100}%`;
+    if (game.remaining <= 0) {
+      stopGameTimer();
+      game.revealed = true;
+      renderApp();
+    }
+  }, 1000);
+}
+function startGameRound(setId, type, opts = {}) {
+  stopGameTimer();
+  const set = state.sets.find((s) => s.id === setId);
+  if (!set) return;
+  const notes = scopeNotesForGame(state, setId, gameScope);
+  const base = {
+    setId,
+    type,
+    opts,
+    title: {
+      match: "Koppel-bord",
+      sort: "Stromingen-sorteerder",
+      timeline: "Tijdlijn-bouwer",
+      intruder: "De Indringer",
+      detective: "Wie zou dit zeggen?",
+      line: "De Grote Lijn",
+      sprint: "2-Zinnen-Sprint",
+    }[type],
+    correct: 0,
+    total: 0,
+    finished: false,
+    feedback: null,
+    pendingLogs: [],
+  };
+  if (type === "match") {
+    const data = buildMatchRound(notes, { mode: opts.mode || "def" });
+    if (!data) {
+      toast("Te weinig kaarten voor een koppelronde.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: data.pairs.length,
+      matched: [],
+      missed: new Set(),
+      selectedLeft: null,
+      selectedRight: null,
+      wrongPair: null,
+    };
+  } else if (type === "sort") {
+    const data = buildSortRound(notes, {
+      axis: opts.axis || "stroming",
+      set,
+      boardMode: opts.boardMode || "quick",
+    });
+    if (!data) {
+      toast("Te weinig kaarten voor deze sorteer-as.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: data.items.length,
+      queue: data.items.map((i) => i.noteId),
+      retried: new Set(),
+      missed: new Set(),
+      index: 0,
+      placed: {},
+      selectedItem: data.items[0]?.noteId ?? null,
+    };
+  } else if (type === "timeline") {
+    const data = buildTimelineRound(notes);
+    if (!data) {
+      toast("Minstens 4 kaarten met eeuw:: tag nodig.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: 1,
+      orderIds: data.items.map((i) => i.noteId),
+      selectedSwap: null,
+      checked: false,
+      wrongIds: [],
+    };
+  } else if (type === "intruder") {
+    const data = buildIntruderRound(notes, {
+      axis: opts.axis || "stroming",
+      set,
+    });
+    if (!data) {
+      toast("Geen eenduidige indringervragen mogelijk in deze selectie.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: data.questions.length,
+      index: 0,
+      answered: null,
+    };
+  } else if (type === "detective") {
+    const data = buildDetectiveRound(notes);
+    if (!data) {
+      toast("Minstens 4 unieke denker:: tags nodig.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: data.questions.length,
+      index: 0,
+      answered: null,
+    };
+  } else if (type === "line") {
+    const data = buildLineRound(notes, opts.lineName);
+    if (!data) {
+      toast("Minstens 3 kaarten met deze lijn:: tag nodig.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: (data.hasChronology ? 1 : 0) + data.orderedItems.length,
+      phase: data.hasChronology ? "order" : "match",
+      orderIds: data.items.map((i) => i.noteId),
+      selectedSwap: null,
+      checked: false,
+      wrongIds: [],
+      matched: [],
+      missed: new Set(),
+      selectedLeft: null,
+      selectedRight: null,
+      rightOrder: shuffle(data.orderedItems.map((i) => i.noteId)),
+    };
+  } else if (type === "sprint") {
+    const data = buildSprintRound(notes);
+    if (!data) {
+      toast("Geen kaarten in deze selectie.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: data.items.length,
+      index: 0,
+      revealed: false,
+      remaining: 25,
+    };
+    renderApp();
+    startSprintTimer();
+    return;
+  }
+  renderApp();
+}
+async function finishGameRound() {
+  stopGameTimer();
+  if (!game) return;
+  game.finished = true;
+  await flushGameLogs(game);
+  renderApp();
+}
+function playView(setId) {
+  const set = state.sets.find((s) => s.id === setId);
+  if (!set) return notFoundView();
+  if (game && game.setId === setId) return playRoundView(state, set, game);
+  const notes = scopeNotesForGame(state, setId, gameScope);
+  return playLobbyView(state, set, notes, gameScope);
 }
 function openModal(title, subtitle, body, footer = "") {
   modal.innerHTML = `<header class="modal-head"><div><h2 id="modal-title">${e(title)}</h2>${subtitle ? `<p>${e(subtitle)}</p>` : ""}</div><button class="icon-button" data-action="close-modal" aria-label="Venster sluiten">${icon("close")}</button></header><div class="modal-body">${body}<p class="inline-error" id="modal-error" role="alert" hidden></p></div>${footer ? `<footer class="modal-foot">${footer}</footer>` : ""}`;
@@ -1152,6 +1381,280 @@ async function handleClick(event) {
       case "start-transfer":
         startTransfer(getActionScope(el));
         break;
+      case "open-play":
+        stopGameTimer();
+        game = null;
+        gameScope = { mode: "all", chapters: [], level: "" };
+        location.hash = routeURL("play", id);
+        break;
+      case "game-scope-mode":
+        gameScope = {
+          ...gameScope,
+          mode: el.dataset.mode,
+          ...(el.dataset.mode !== "chapters" ? { chapters: [] } : {}),
+        };
+        renderApp();
+        break;
+      case "game-toggle-chapter": {
+        const ch = el.dataset.chapter;
+        const setCh = new Set(gameScope.chapters);
+        if (setCh.has(ch)) setCh.delete(ch);
+        else setCh.add(ch);
+        gameScope = { ...gameScope, chapters: [...setCh] };
+        renderApp();
+        break;
+      }
+      case "game-start": {
+        const setId = route().id;
+        const gType = el.dataset.game;
+        startGameRound(setId, gType, {
+          mode: el.dataset.mode || "def",
+          boardMode: el.dataset.board || "quick",
+          axis:
+            gType === "sort"
+              ? $("#game-sort-axis")?.value
+              : gType === "intruder"
+                ? $("#game-intruder-axis")?.value
+                : undefined,
+          lineName: gType === "line" ? $("#game-line-name")?.value : undefined,
+        });
+        break;
+      }
+      case "game-exit":
+        stopGameTimer();
+        if (game) await flushGameLogs(game);
+        game = null;
+        renderApp();
+        break;
+      case "game-replay":
+        if (game) startGameRound(game.setId, game.type, game.opts);
+        break;
+      case "game-finish":
+        await finishGameRound();
+        break;
+      case "game-match-left":
+      case "game-match-right": {
+        if (!game) break;
+        const isLeft = action === "game-match-left";
+        const noteId = el.dataset.note;
+        if (isLeft) game.selectedLeft = game.selectedLeft === noteId ? null : noteId;
+        else game.selectedRight = game.selectedRight === noteId ? null : noteId;
+        game.wrongPair = null;
+        if (game.selectedLeft && game.selectedRight) {
+          const ok = game.selectedLeft === game.selectedRight;
+          if (ok) {
+            game.matched.push(game.selectedLeft);
+            if (!game.missed.has(game.selectedLeft)) game.correct++;
+            recordGameLog(game, game.selectedLeft, !game.missed.has(game.selectedLeft));
+            game.feedback = { ok: true, text: "Juist gekoppeld." };
+            const targetLen =
+              game.type === "line"
+                ? game.data.orderedItems.length
+                : game.data.pairs.length;
+            game.selectedLeft = null;
+            game.selectedRight = null;
+            if (game.matched.length >= targetLen) {
+              await finishGameRound();
+              break;
+            }
+          } else {
+            game.missed.add(game.selectedLeft);
+            game.wrongPair = {
+              left: game.selectedLeft,
+              right: game.selectedRight,
+            };
+            game.feedback = { ok: false, text: "Nog niet het juiste paar — probeer opnieuw." };
+            game.selectedLeft = null;
+            game.selectedRight = null;
+          }
+        }
+        renderApp();
+        break;
+      }
+      case "game-sort-select":
+        if (game) {
+          game.selectedItem = el.dataset.note;
+          renderApp();
+        }
+        break;
+      case "game-sort-drop": {
+        if (!game || !game.selectedItem) break;
+        const item = game.data.items.find((i) => i.noteId === game.selectedItem);
+        if (!item) break;
+        const ok = el.dataset.bucket === item.bucket;
+        if (ok) {
+          game.placed[item.noteId] = item.bucket;
+          if (!game.missed.has(item.noteId)) game.correct++;
+          recordGameLog(game, item.noteId, !game.missed.has(item.noteId));
+          game.feedback = { ok: true, text: `${item.front} hoort bij ${item.bucketLabel}.` };
+          const next = game.queue.find((id) => !game.placed[id]);
+          game.selectedItem = next ?? null;
+          if (!next) {
+            await finishGameRound();
+            break;
+          }
+        } else {
+          game.missed.add(item.noteId);
+          game.feedback = {
+            ok: false,
+            text: `${item.front} hoort bij ${item.bucketLabel}: ${item.back}`,
+          };
+        }
+        renderApp();
+        break;
+      }
+      case "game-sort-pick": {
+        if (!game) break;
+        const curId = game.queue[game.index];
+        const item = game.data.items.find((i) => i.noteId === curId);
+        if (!item) break;
+        const ok = el.dataset.bucket === item.bucket;
+        if (ok) {
+          if (!game.missed.has(curId)) game.correct++;
+          recordGameLog(game, curId, !game.missed.has(curId));
+          game.feedback = { ok: true, text: `${item.front} → ${item.bucketLabel}.` };
+        } else {
+          game.missed.add(curId);
+          if (!game.retried.has(curId)) {
+            game.retried.add(curId);
+            game.queue.push(curId);
+          }
+          game.feedback = {
+            ok: false,
+            text: `${item.front} hoort bij ${item.bucketLabel}. ${item.back}`,
+          };
+        }
+        game.index++;
+        if (game.index >= game.queue.length) {
+          await finishGameRound();
+          break;
+        }
+        renderApp();
+        break;
+      }
+      case "game-tl-select": {
+        if (!game || game.checked) break;
+        const noteId = el.dataset.note;
+        if (!game.selectedSwap) {
+          game.selectedSwap = noteId;
+        } else if (game.selectedSwap === noteId) {
+          game.selectedSwap = null;
+        } else {
+          const i = game.orderIds.indexOf(game.selectedSwap);
+          const j = game.orderIds.indexOf(noteId);
+          if (i >= 0 && j >= 0) {
+            [game.orderIds[i], game.orderIds[j]] = [
+              game.orderIds[j],
+              game.orderIds[i],
+            ];
+          }
+          game.selectedSwap = null;
+        }
+        renderApp();
+        break;
+      }
+      case "game-tl-move": {
+        if (!game || game.checked) break;
+        const idx = Number(el.dataset.index);
+        const target = idx + Number(el.dataset.dir);
+        if (target >= 0 && target < game.orderIds.length) {
+          [game.orderIds[idx], game.orderIds[target]] = [
+            game.orderIds[target],
+            game.orderIds[idx],
+          ];
+          renderApp();
+        }
+        break;
+      }
+      case "game-tl-check": {
+        if (!game) break;
+        const res = checkTimelineOrder(game.data.items, game.orderIds);
+        game.checked = true;
+        game.wrongIds = res.wrongIds;
+        if (res.correct) {
+          game.correct++;
+          game.feedback = {
+            ok: true,
+            text: "Alle eeuwen staan in chronologische volgorde.",
+          };
+        } else {
+          const correctText = (game.data.orderedItems ?? game.data.items.slice().sort((a, b) => a.century.mid - b.century.mid || (a.order ?? 9999) - (b.order ?? 9999)))
+            .map((i) => `${i.label} (${i.centuryLabel})`)
+            .join(" → ");
+          game.feedback = {
+            ok: false,
+            text: `Juiste volgorde: ${correctText}`,
+          };
+        }
+        for (const item of game.data.items)
+          recordGameLog(game, item.noteId, res.correct);
+        renderApp();
+        break;
+      }
+      case "game-line-next":
+        if (!game) break;
+        game.phase = "match";
+        game.feedback = null;
+        game.selectedLeft = null;
+        game.selectedRight = null;
+        renderApp();
+        break;
+      case "game-intruder-pick": {
+        if (!game || game.answered != null) break;
+        const q = game.data.questions[game.index];
+        game.answered = el.dataset.note;
+        const ok = game.answered === q.intruderId;
+        if (ok) game.correct++;
+        recordGameLog(game, q.intruderId, ok);
+        renderApp();
+        break;
+      }
+      case "game-detective-pick": {
+        if (!game || game.answered != null) break;
+        const q = game.data.questions[game.index];
+        game.answered = el.dataset.choice;
+        const ok = game.answered === q.answer;
+        if (ok) game.correct++;
+        recordGameLog(game, q.noteId, ok);
+        renderApp();
+        break;
+      }
+      case "game-next": {
+        if (!game) break;
+        game.index++;
+        game.answered = null;
+        const len = game.data.questions.length;
+        if (game.index >= len) {
+          await finishGameRound();
+          break;
+        }
+        renderApp();
+        break;
+      }
+      case "game-sprint-reveal":
+        if (!game) break;
+        stopGameTimer();
+        game.revealed = true;
+        renderApp();
+        break;
+      case "game-sprint-rate": {
+        if (!game) break;
+        stopGameTimer();
+        const ok = el.dataset.ok === "1";
+        const item = game.data.items[game.index];
+        if (ok) game.correct++;
+        recordGameLog(game, item.noteId, ok);
+        game.index++;
+        game.revealed = false;
+        game.remaining = 25;
+        if (game.index >= game.data.items.length) {
+          await finishGameRound();
+          break;
+        }
+        renderApp();
+        startSprintTimer();
+        break;
+      }
       case "flash-mark":
         await markFlash(el.dataset.mark);
         break;
@@ -2078,6 +2581,10 @@ document.addEventListener("change", async (event) => {
       ui.page = 0;
       renderApp();
     }
+    if (el.id === "game-level-filter") {
+      gameScope = { ...gameScope, level: el.value };
+      renderApp();
+    }
     if (el.id === "import-format" || el.id === "import-update-existing")
       updateImportPreview();
     if (el.id === "import-file" && draft?.type === "builder") {
@@ -2130,6 +2637,39 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && document.body.classList.contains("nav-open")) {
     closeNav();
     return;
+  }
+  if (!modal.open && route().type === "play" && game && !game.finished) {
+    const typing =
+      ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName) ||
+      event.target.isContentEditable;
+    if (!typing) {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        $('[data-action="game-exit"]')?.click();
+        return;
+      }
+      if (["1", "2", "3", "4"].includes(event.key)) {
+        const idx = Number(event.key) - 1;
+        const buttons = document.querySelectorAll(
+          ".choice-card:not(:disabled), .bucket-btn:not(:disabled)",
+        );
+        if (buttons[idx]) {
+          event.preventDefault();
+          buttons[idx].click();
+          return;
+        }
+      }
+      if (event.key === "Enter") {
+        const nextBtn = $(
+          '[data-action="game-next"], [data-action="game-sprint-reveal"], [data-action="game-tl-check"], [data-action="game-line-next"], [data-action="game-finish"]',
+        );
+        if (nextBtn) {
+          event.preventDefault();
+          nextBtn.click();
+          return;
+        }
+      }
+    }
   }
   if (modal.open || route().type !== "study" || !session || ui.grading) return;
   const typing =
@@ -2191,6 +2731,11 @@ document.addEventListener("keydown", (event) => {
 });
 setupInterface();
 window.addEventListener("hashchange", () => {
+  stopGameTimer();
+  if (game && route().type !== "play") {
+    flushGameLogs(game).catch(() => {});
+    game = null;
+  }
   if (preserveFilterOnce) {
     preserveFilterOnce = false;
   } else {
@@ -2242,7 +2787,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.71");
+        const response = await fetch("./data/starter.json?v=3.1.72");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {

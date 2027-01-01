@@ -1,4 +1,4 @@
-import { escapeHTML, safeURL } from "./utils.js?v=3.1.71";
+import { escapeHTML, safeURL } from "./utils.js?v=3.1.72";
 // Deliberately small Markdown subset. Raw HTML is ALWAYS escaped, never executed.
 function inline(text) {
   const placeholders = [];
