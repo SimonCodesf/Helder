@@ -1,17 +1,41 @@
-import { queueFor, scopeCards, stats } from "./model.js?v=3.1.75";
-import { shuffle, uid } from "./utils.js?v=3.1.75";
-import { exploredCardIds } from "./learning.js?v=3.1.75";
+import {
+  queueFor,
+  scopeCards,
+  stats,
+  noteDeadline,
+  deadlineCutoff,
+  daysUntilDeadline,
+} from "./model.js?v=3.1.76";
+import { shuffle, uid } from "./utils.js?v=3.1.76";
+import { exploredCardIds } from "./learning.js?v=3.1.76";
 // A learn round stays steady: new terms are only explored while due
 // reviews plus terms still awaiting their first rating stay below this
 // total. Nothing new is added mid-round; the rest waits for later rounds.
 const MAX_OPEN_BEFORE_NEW = 10;
+function hasUpcomingDeadline(state, queueIds, now = Date.now()) {
+  const cardById = new Map(state.cards.map((c) => [c.id, c]));
+  const noteById = new Map(state.notes.map((n) => [n.id, n]));
+  const setById = new Map(state.sets.map((s) => [s.id, s]));
+  for (const id of queueIds) {
+    const c = cardById.get(id);
+    const n = c && noteById.get(c.noteId);
+    if (!n) continue;
+    const dl = noteDeadline(setById.get(n.setId), n);
+    if (!dl) continue;
+    const days = daysUntilDeadline(dl, now);
+    if (days !== null && days >= 0 && days <= 14 && deadlineCutoff(dl) > now)
+      return true;
+  }
+  return false;
+}
 // Sessions are a UI concern, not a second scheduling algorithm. Only FSRS changes due dates.
 export function createSession(
   state,
   scope,
   { mode = "learn", practice = false } = {},
 ) {
-  let queue = queueFor(state, scope, Date.now(), {
+  const now = Date.now();
+  let queue = queueFor(state, scope, now, {
     practice: mode === "flash" || mode === "explore" || practice,
   });
   if (mode === "explore") {
@@ -23,38 +47,56 @@ export function createSession(
       return true;
     });
   }
+  const cardById = new Map(state.cards.map((c) => [c.id, c]));
+  const isNew = (id) => cardById.get(id)?.schedule.state === 0;
+  const isTrulyDue = (id) => {
+    const c = cardById.get(id);
+    return Boolean(c && c.schedule.state !== 0 && c.schedule.due <= now);
+  };
+  const upcomingDeadline =
+    mode === "learn" && !practice && hasUpcomingDeadline(state, queue, now);
+  const targetLimit = state.settings.sessionSize ?? 10;
   // One batch of new cards per learn round: explored once up front, then
-  // recalled together with due reviews. Ten or more due reviews means a
-  // reviews-only round; extra new cards wait for later.
+  // recalled together with due reviews. Without a deadline, ten or more
+  // truly-due reviews means a reviews-only round; future exam-pulled cards
+  // never block new material. With an upcoming deadline (<= 14 days),
+  // reserve up to half the round for new cards so the syllabus still finishes.
   let batch = [];
   if (mode === "learn" && !practice && state.settings.scaffold) {
     const warmed = new Set(exploredCardIds(state)),
-      isNew = (id) =>
-        state.cards.find((c) => c.id === id)?.schedule.state === 0,
-      dueCount = queue.filter((id) => !isNew(id)).length,
-      // Terms already in learning await their first rating: new terms join
-      // only while due reviews plus unrated terms stay below the threshold.
-      inLearning = stats(state, scope, Date.now()).learning;
-    batch =
-      dueCount + inLearning < MAX_OPEN_BEFORE_NEW
-        ? queue
-            .filter((id) => isNew(id) && !warmed.has(id))
-            .slice(0, state.settings.exploreSize ?? 3)
-        : [];
+      dueCount = queue.filter(isTrulyDue).length,
+      inLearning = stats(state, scope, now).learning,
+      freshCandidates = queue.filter((id) => isNew(id) && !warmed.has(id)),
+      wantSize = state.settings.exploreSize ?? 3;
+    const allowNew =
+      dueCount + inLearning < MAX_OPEN_BEFORE_NEW || upcomingDeadline;
+    const maxForDeadline = upcomingDeadline
+      ? Math.max(1, Math.floor(targetLimit / 2))
+      : wantSize;
+    batch = allowNew
+      ? freshCandidates.slice(0, Math.min(wantSize, maxForDeadline))
+      : [];
     const keep = new Set(batch);
     queue = queue.filter(
       (id) => !isNew(id) || warmed.has(id) || keep.has(id),
     );
+  } else if (upcomingDeadline && queue.some(isNew)) {
+    const maxNew = Math.max(
+      1,
+      Math.min(state.settings.exploreSize ?? 3, Math.floor(targetLimit / 2)),
+    );
+    batch = queue.filter(isNew).slice(0, maxNew);
   }
   if (mode === "flash" ? state.settings.flashShuffle !== false : practice)
     queue = shuffle(queue);
   else if (state.settings.mix) {
-    queue = queue.slice(0, state.settings.sessionSize); // Select urgent cards BEFORE mixing.
-    // Mix reviews without randomly pulling advanced new material ahead of beginners' cards.
-    const fresh = queue.filter(
-      (id) => state.cards.find((c) => c.id === id).schedule.state === 0,
-    );
-    const review = queue.filter((id) => !fresh.includes(id));
+    // Keep reserved new batch even when mixing urgent reviews into sessionSize.
+    const inBatch = new Set(batch);
+    const nonBatch = queue.filter((id) => !inBatch.has(id));
+    const room = Math.max(0, targetLimit - batch.length);
+    const sliced = nonBatch.slice(0, room);
+    const fresh = sliced.filter(isNew);
+    const review = sliced.filter((id) => !isNew(id));
     queue = [...shuffle(review), ...fresh];
   }
   if (batch.length) {

@@ -1314,3 +1314,55 @@ test("duplicateGroupsForSet and mergeDuplicateNotes preserve history and skip re
   assert.ok(s.notes.some((n) => n.id === r1.id));
   assert.ok(s.notes.some((n) => n.id === r2.id));
 });
+
+test("upcoming deadline prevents old due cards from starving new cards in createSession", async () => {
+  const { createSession } = await import("../src/study.js");
+  const { localDay } = await import("../src/utils.js");
+  const s = emptyCollection();
+  s.settings.sessionSize = 10;
+  s.settings.exploreSize = 5;
+  s.settings.scaffold = true;
+  s.settings.mix = true;
+  s.settings.dailyLimit = false;
+  const set = newSet(s, { title: "Exam" });
+  const now = Date.now();
+  // 12 overdue learning cards + 6 brand-new cards.
+  for (let i = 0; i < 12; i++) {
+    const n = upsertNote(s, set.id, {
+      kind: "basic",
+      front: `Oud ${i}`,
+      back: `Antwoord ${i}`,
+      tags: ["niveau::2", "hoofdstuk::T1"],
+    });
+    const c = s.cards.find((x) => x.noteId === n.id);
+    c.schedule = {
+      ...c.schedule,
+      state: 1,
+      due: now - 3600000 - i * 1000,
+      reps: 1,
+    };
+  }
+  for (let i = 0; i < 6; i++) {
+    upsertNote(s, set.id, {
+      kind: "basic",
+      front: `Nieuw ${i}`,
+      back: `Def ${i}`,
+      tags: ["niveau::2", "hoofdstuk::T2"],
+    });
+  }
+  // Without deadline: 12 due reviews -> reviews-only round (0 new).
+  const noDl = createSession(s, { type: "set", id: set.id, level: "2" });
+  assert.equal(
+    noDl.queue.filter((id) => s.cards.find((c) => c.id === id).schedule.state === 0).length,
+    0,
+  );
+  // With upcoming deadline (2 days away): reserves half the round for new cards!
+  const dlDate = localDay(now + 2 * 86400000);
+  setDeadline(s, set.id, "levels", "2", dlDate);
+  const withDl = createSession(s, { type: "set", id: set.id, level: "2" });
+  const newCount = withDl.queue.filter(
+    (id) => s.cards.find((c) => c.id === id).schedule.state === 0,
+  ).length;
+  assert.equal(withDl.queue.length, 10);
+  assert.equal(newCount, 5);
+});

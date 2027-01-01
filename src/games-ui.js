@@ -1,10 +1,10 @@
 // Calm, mobile- and E-ink-friendly UI for Helder's Spelen mode.
-import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.75";
-import { icon } from "./icons.js?v=3.1.75";
-import { markdown } from "./markdown.js?v=3.1.75";
-import { button, routeURL } from "./app-helpers.js?v=3.1.75";
-import { chapterLabel, facet, levelLabel } from "./curriculum.js?v=3.1.75";
-import { availableGames } from "./games.js?v=3.1.75";
+import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.76";
+import { icon } from "./icons.js?v=3.1.76";
+import { markdown } from "./markdown.js?v=3.1.76";
+import { button, routeURL } from "./app-helpers.js?v=3.1.76";
+import { chapterLabel, facet, levelLabel } from "./curriculum.js?v=3.1.76";
+import { availableGames } from "./games.js?v=3.1.76";
 
 function scopeHeader(state, set, gameScope, notesCount) {
   const activeNotes = state.notes.filter(

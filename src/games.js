@@ -1,9 +1,9 @@
 // Pure game generators and validators for Helder's Spelen mode.
 // Games never mutate FSRS schedules or guess answers from vague prose:
 // distractors and groupings come strictly from explicit tags/fields.
-import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.75";
-import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.75";
-import { retrievability, State } from "./scheduler.js?v=3.1.75";
+import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.76";
+import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.76";
+import { retrievability, State } from "./scheduler.js?v=3.1.76";
 
 export function parseCentury(raw) {
   const s = String(raw ?? "").trim();
