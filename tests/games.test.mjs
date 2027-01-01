@@ -20,6 +20,11 @@ import {
   buildDetectiveRound,
   buildLineRound,
   buildSprintRound,
+  buildDuelRound,
+  buildTrueFalseRound,
+  buildTypeRound,
+  checkTypedAnswer,
+  buildExamRound,
   isMatchAnswerEqual,
 } from "../src/games.js";
 
@@ -133,7 +138,7 @@ test("all 7 games unlock with AMF facet tags and match pairs prioritize verwar::
   const { s, set } = amfFixture();
   const notes = scopeNotesForGame(s, set.id, { mode: "all" });
   const games = availableGames(s, set, notes);
-  assert.equal(games.length, 7);
+  assert.equal(games.length, 11);
   for (const g of games) assert.equal(g.enabled, true, `${g.id} should be enabled`);
 
   const match = buildMatchRound(notes, { mode: "thinker", size: 6 });
@@ -330,4 +335,29 @@ test("match keeps full definition text, detective supports mix/quotes/terms, and
   assert.ok(termLine);
   assert.equal(termLine.orderedItems.length, 3);
   assert.equal(termLine.source, "stroming");
+});
+
+test("duel, truefalse, type and exam rounds work cleanly without leaking answers", () => {
+  const { s, set } = amfFixture();
+  const notes = scopeNotesForGame(s, set.id, { mode: "all" });
+
+  const duel = buildDuelRound(notes, { questions: 4 });
+  assert.ok(duel && duel.questions.length === 1);
+  assert.equal(duel.questions[0].options.length, 2);
+  assert.ok(duel.questions[0].options.some((o) => o.noteId === duel.questions[0].answerId));
+
+  const tf = buildTrueFalseRound(notes, { questions: 6 });
+  assert.equal(tf.questions.length, 6);
+  assert.ok(tf.questions.some((q) => q.isTrue));
+  assert.ok(tf.questions.some((q) => !q.isTrue));
+
+  const typed = buildTypeRound(notes, { questions: 4 });
+  assert.equal(typed.questions.length, 4);
+  assert.equal(checkTypedAnswer("a-letheia", "a-lêtheia"), true);
+  assert.equal(checkTypedAnswer("ALETHEIA", "a-lêtheia"), true);
+  assert.equal(checkTypedAnswer("doxa", "a-lêtheia"), false);
+
+  const exam = buildExamRound(notes, { size: 10, set });
+  assert.ok(exam && exam.questions.length === 10);
+  assert.ok(new Set(exam.questions.map((q) => q.kind)).size >= 3);
 });

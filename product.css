@@ -1156,6 +1156,40 @@
   font-weight: 500;
   color: var(--muted);
 }
+.tf-statement {
+  font-size: 16px;
+  line-height: 1.5;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+}
+.type-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: stretch;
+  max-width: 520px;
+  margin: 0 auto;
+}
+.type-input {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: var(--canvas);
+  color: var(--text);
+  font: inherit;
+  font-size: 16px;
+}
+.type-input:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.exam-kind {
+  margin-bottom: 10px;
+}
 @media (max-width: 600px) {
   .match-grid {
     grid-template-columns: 1fr;

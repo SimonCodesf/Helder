@@ -1,9 +1,9 @@
 // Pure game generators and validators for Helder's Spelen mode.
 // Games never mutate FSRS schedules or guess answers from vague prose:
 // distractors and groupings come strictly from explicit tags/fields.
-import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.74";
-import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.74";
-import { retrievability, State } from "./scheduler.js?v=3.1.74";
+import { normalize, shuffle, stripImages } from "./utils.js?v=3.1.75";
+import { facet, facets, chapterLabel } from "./curriculum.js?v=3.1.75";
+import { retrievability, State } from "./scheduler.js?v=3.1.75";
 
 export function parseCentury(raw) {
   const s = String(raw ?? "").trim();
@@ -189,6 +189,13 @@ export function availableGames(state, set, notes) {
   ).length;
   const termThinkers = withThinker.length - quoteThinkers;
   const withCentury = notes.filter((n) => parseCentury(facet(n, "eeuw")));
+  const byNorm = new Map(notes.map((n) => [normalize(n.front), n]));
+  const hasDuelPairs = notes.some((n) =>
+    facets(n, "verwar").some((ref) => {
+      const o = byNorm.get(normalize(ref));
+      return o && o.id !== n.id;
+    }),
+  );
   const sortAxes = availableSortAxes(notes, set);
   const lines = availableLines(notes);
   const intruderAxes = sortAxes.filter((a) => {
@@ -297,6 +304,44 @@ export function availableGames(state, set, notes) {
       duration: "2 min",
       enabled: notes.length >= 1,
       reason: notes.length < 1 ? "Geen kaarten in deze selectie." : "",
+    },
+    {
+      id: "duel",
+      phase: 2,
+      title: "Verwar-duel (A of B)",
+      desc: "Twee verwarrende buren naast elkaar (bv. ataraxie vs apatheia). Kies de juiste bij de definitie.",
+      duration: "2 min",
+      enabled: hasDuelPairs,
+      reason: hasDuelPairs
+        ? ""
+        : "Geen verwar:: koppelingen gevonden in deze selectie.",
+    },
+    {
+      id: "truefalse",
+      phase: 2,
+      title: "Waar / Niet waar",
+      desc: "Snelle check: klopt deze definitie of denker bij het begrip? Soms subtiel verwisseld met een buur.",
+      duration: "2 min",
+      enabled: notes.length >= 2,
+      reason: notes.length < 2 ? "Minstens 2 kaarten nodig." : "",
+    },
+    {
+      id: "type",
+      phase: 2,
+      title: "Typen (Write)",
+      desc: "Lees de definitie en typ de exacte term. Accent- en hoofdlettertolerant; ideaal voor termen en Frans.",
+      duration: "3 min",
+      enabled: notes.filter((n) => String(n.back ?? "").trim()).length >= 1,
+      reason: notes.length < 1 ? "Geen kaarten in deze selectie." : "",
+    },
+    {
+      id: "exam",
+      phase: 2,
+      title: "Mini-Examentest",
+      desc: "10 gemengde vragen (duel, waar/niet waar, detective, indringer en typen) + fouten direct herhalen.",
+      duration: "4–5 min",
+      enabled: notes.length >= 4,
+      reason: notes.length < 4 ? "Minstens 4 kaarten nodig." : "",
     },
   ];
 }
@@ -737,4 +782,232 @@ export function buildSprintRound(
       centuryLabel: formatCentury(facet(n, "eeuw")),
     })),
   };
+}
+
+function maskTerm(text, term) {
+  const clean = cleanText(text);
+  const needle = stripImages(term).trim();
+  if (needle.length < 3) return clean;
+  // Mask exact term (case-insensitive) so prompts don't give away the answer.
+  const escaped = needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  try {
+    return clean.replace(new RegExp(escaped, "gi"), "___");
+  } catch {
+    return clean;
+  }
+}
+
+// 8. Verwar-duel (A of B?): direct head-to-head between verwar:: neighbors.
+export function buildDuelRound(
+  notes,
+  { questions = 6, random = Math.random } = {},
+) {
+  const byNorm = new Map(notes.map((n) => [normalize(n.front), n]));
+  const pairs = [];
+  const seenPairs = new Set();
+  for (const n of notes) {
+    if (!String(n.back ?? "").trim()) continue;
+    for (const ref of facets(n, "verwar")) {
+      const other = byNorm.get(normalize(ref));
+      if (!other || other.id === n.id || !String(other.back ?? "").trim())
+        continue;
+      const pk = [n.id, other.id].sort().join("|");
+      if (seenPairs.has(pk)) continue;
+      seenPairs.add(pk);
+      pairs.push([n, other]);
+    }
+  }
+  if (!pairs.length) return null;
+  const chosen = shuffle(pairs, random).slice(0, Math.min(questions, pairs.length));
+  return {
+    type: "duel",
+    questions: chosen.map(([a, b]) => {
+      const swap = random() < 0.5;
+      const target = swap ? b : a;
+      const rival = swap ? a : b;
+      const options = shuffle([target, rival], random).map((n) => ({
+        noteId: n.id,
+        front: stripImages(n.front),
+        back: cleanText(n.back),
+      }));
+      return {
+        kind: "duel",
+        noteId: target.id,
+        prompt: maskTerm(target.back, target.front),
+        answerId: target.id,
+        answerFront: stripImages(target.front),
+        answerBack: cleanText(target.back),
+        rivalFront: stripImages(rival.front),
+        rivalBack: cleanText(rival.back),
+        options,
+      };
+    }),
+  };
+}
+
+// 9. Waar / Niet waar: mixes true cards with swaps (preferring verwar:: neighbors).
+export function buildTrueFalseRound(
+  notes,
+  { questions = 6, random = Math.random } = {},
+) {
+  const usable = notes.filter((n) => String(n.back ?? "").trim());
+  if (usable.length < 2) return null;
+  const byNorm = new Map(usable.map((n) => [normalize(n.front), n]));
+  const picked = shuffle(usable, random).slice(0, Math.min(questions, usable.length));
+  const out = [];
+  for (let i = 0; i < picked.length; i++) {
+    const n = picked[i];
+    const shouldBeTrue = i % 2 === 0;
+    const thinker = facet(n, "denker");
+    const useThinker =
+      Boolean(thinker) &&
+      new Set(usable.map((x) => facet(x, "denker")).filter(Boolean)).size >= 2 &&
+      random() < 0.45;
+    if (shouldBeTrue) {
+      out.push({
+        kind: "truefalse",
+        noteId: n.id,
+        statementKind: useThinker ? "thinker" : "def",
+        front: stripImages(n.front),
+        shown: useThinker ? thinker : cleanText(n.back),
+        isTrue: true,
+        explanation: useThinker
+          ? `Klopt: ${stripImages(n.front)} hoort bij ${thinker}.`
+          : `Klopt: ${cleanText(n.back)}`,
+      });
+      continue;
+    }
+    const confusers = facets(n, "verwar")
+      .map((ref) => byNorm.get(normalize(ref)))
+      .filter((o) => o && o.id !== n.id);
+    if (useThinker) {
+      const candidates = [
+        ...confusers.filter((o) => facet(o, "denker") && facet(o, "denker") !== thinker),
+        ...shuffle(
+          usable.filter((o) => facet(o, "denker") && facet(o, "denker") !== thinker),
+          random,
+        ),
+      ];
+      const fake = candidates[0];
+      if (fake) {
+        const fakeThinker = facet(fake, "denker");
+        out.push({
+          kind: "truefalse",
+          noteId: n.id,
+          statementKind: "thinker",
+          front: stripImages(n.front),
+          shown: fakeThinker,
+          isTrue: false,
+          explanation: `Niet waar: ${stripImages(n.front)} hoort bij ${thinker} (niet bij ${fakeThinker}).`,
+        });
+        continue;
+      }
+    }
+    const fakeCandidates = [
+      ...confusers.filter((o) => normalize(o.back) !== normalize(n.back)),
+      ...shuffle(
+        usable.filter((o) => o.id !== n.id && normalize(o.back) !== normalize(n.back)),
+        random,
+      ),
+    ];
+    const fake = fakeCandidates[0];
+    if (!fake) continue;
+    out.push({
+      kind: "truefalse",
+      noteId: n.id,
+      statementKind: "def",
+      front: stripImages(n.front),
+      shown: cleanText(fake.back),
+      isTrue: false,
+      explanation: `Niet waar (dat was ${stripImages(fake.front)}). Juist: ${cleanText(n.back)}`,
+    });
+  }
+  return out.length ? { type: "truefalse", questions: shuffle(out, random) } : null;
+}
+
+// 10. Typen (Quizlet Write): accent-, case- and hyphen-tolerant exact-term recall.
+export function checkTypedAnswer(input, expected) {
+  const got = normalize(input).replace(/\s+/g, "");
+  const want = normalize(expected).replace(/\s+/g, "");
+  return Boolean(want) && got === want;
+}
+
+export function buildTypeRound(
+  notes,
+  { questions = 6, random = Math.random } = {},
+) {
+  const usable = notes.filter(
+    (n) => String(n.back ?? "").trim() && String(n.front ?? "").trim(),
+  );
+  if (!usable.length) return null;
+  const chosen = shuffle(usable, random).slice(0, Math.min(questions, usable.length));
+  return {
+    type: "type",
+    questions: chosen.map((n) => {
+      const answer = stripImages(n.front).trim();
+      const firstChar = answer.charAt(0);
+      return {
+        kind: "type",
+        noteId: n.id,
+        prompt: maskTerm(n.back, answer),
+        answer,
+        back: cleanText(n.back),
+        hint: `Begint met “${firstChar}” (${answer.length} tekens)`,
+        thinker: facet(n, "denker"),
+        chapter: facet(n, "hoofdstuk"),
+      };
+    }),
+  };
+}
+
+// 11. Mini-Examentest: 10 mixed questions across available game types.
+export function buildExamRound(
+  notes,
+  { size = 10, set = null, random = Math.random } = {},
+) {
+  if (notes.length < 4) return null;
+  const pool = [];
+  const duel = buildDuelRound(notes, { questions: 2, random });
+  if (duel) pool.push(...duel.questions);
+  const detective = buildDetectiveRound(notes, {
+    questions: 2,
+    mode: "mix",
+    random,
+  });
+  if (detective)
+    pool.push(
+      ...detective.questions.map((q) => ({ kind: "detective", ...q })),
+    );
+  const intruder = buildIntruderRound(notes, {
+    axis: notes.some((n) => facet(n, "stroming")) ? "stroming" : "hoofdstuk",
+    set,
+    questions: 1,
+    random,
+  });
+  if (intruder)
+    pool.push(...intruder.questions.map((q) => ({ kind: "intruder", ...q })));
+  const tf = buildTrueFalseRound(notes, { questions: 3, random });
+  if (tf) pool.push(...tf.questions);
+  const typed = buildTypeRound(notes, { questions: 2, random });
+  if (typed) pool.push(...typed.questions);
+
+  // Fill up to `size` cleanly if a set lacked some optional facet tags.
+  if (pool.length < size) {
+    const extraTf = buildTrueFalseRound(notes, {
+      questions: size - pool.length,
+      random,
+    });
+    if (extraTf) pool.push(...extraTf.questions);
+  }
+  if (pool.length < size) {
+    const extraType = buildTypeRound(notes, {
+      questions: size - pool.length,
+      random,
+    });
+    if (extraType) pool.push(...extraType.questions);
+  }
+
+  return pool.length
+    ? { type: "exam", questions: shuffle(pool, random).slice(0, size) }
+    : null;
 }

@@ -1,10 +1,10 @@
 // Calm, mobile- and E-ink-friendly UI for Helder's Spelen mode.
-import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.74";
-import { icon } from "./icons.js?v=3.1.74";
-import { markdown } from "./markdown.js?v=3.1.74";
-import { button, routeURL } from "./app-helpers.js?v=3.1.74";
-import { chapterLabel, facet, levelLabel } from "./curriculum.js?v=3.1.74";
-import { availableGames } from "./games.js?v=3.1.74";
+import { escapeHTML as e, countLabel } from "./utils.js?v=3.1.75";
+import { icon } from "./icons.js?v=3.1.75";
+import { markdown } from "./markdown.js?v=3.1.75";
+import { button, routeURL } from "./app-helpers.js?v=3.1.75";
+import { chapterLabel, facet, levelLabel } from "./curriculum.js?v=3.1.75";
+import { availableGames } from "./games.js?v=3.1.75";
 
 function scopeHeader(state, set, gameScope, notesCount) {
   const activeNotes = state.notes.filter(
@@ -146,7 +146,8 @@ function finishView(set, g) {
       <h2>${e(msg)}</h2>
       <p class="small muted">Je FSRS-planning en due dates zijn niet gewijzigd. Deze oefening is wel bewaard in je activiteitenlog.</p>
       <div class="actions">
-        ${button("Opnieuw spelen", "game-replay", "primary", "", "refresh")}
+        ${g.wrongQuestions?.length ? button(`Fouten herhalen (${g.wrongQuestions.length})`, "game-retry-wrong", "primary", "", "refresh") : ""}
+        ${button("Opnieuw spelen", "game-replay", g.wrongQuestions?.length ? "" : "primary", "", "refresh")}
         ${button("Ander spel", "game-exit", "", "", "play")}
         <a class="btn ghost" href="${routeURL("set", set.id)}">Terug naar set</a>
       </div>
@@ -304,8 +305,7 @@ function timelineBody(g, items = g.data.items, orderIds = g.orderIds) {
   </div>`;
 }
 
-function intruderBody(g) {
-  const q = g.data.questions[g.index];
+function intruderQuestionBody(g, q) {
   const answered = g.answered != null;
   const feedback = answered
     ? `<div class="game-feedback ${g.answered === q.intruderId ? "is-ok" : "is-wrong"}" role="status"><strong>${g.answered === q.intruderId ? "Goed gezien." : "Niet de indringer."}</strong> De andere 3 horen bij <strong>${e(q.majLabel)}</strong>; <strong>${e(q.intruderFront)}</strong> hoort bij <strong>${e(q.intruderLabel)}</strong>.</div>`
@@ -329,9 +329,11 @@ function intruderBody(g) {
   </div>
   ${answered ? `<div class="actions game-actions">${button(g.index + 1 < g.data.questions.length ? "Volgende vraag" : "Ronde afronden", "game-next", "primary", "", "arrow")}</div>` : ""}`;
 }
+function intruderBody(g) {
+  return intruderQuestionBody(g, g.data.questions[g.index]);
+}
 
-function detectiveBody(g) {
-  const q = g.data.questions[g.index];
+function detectiveQuestionBody(g, q) {
   const answered = g.answered != null;
   const ok = g.answered === q.answer;
   const feedback = answered
@@ -356,6 +358,103 @@ function detectiveBody(g) {
       .join("")}
   </div>
   ${answered ? `<div class="actions game-actions">${button(g.index + 1 < g.data.questions.length ? "Volgende vraag" : "Ronde afronden", "game-next", "primary", "", "arrow")}</div>` : ""}`;
+}
+function detectiveBody(g) {
+  return detectiveQuestionBody(g, g.data.questions[g.index]);
+}
+
+function duelQuestionBody(g, q) {
+  const answered = g.answered != null;
+  const ok = g.answered === q.answerId;
+  const feedback = answered
+    ? `<div class="game-feedback ${ok ? "is-ok" : "is-wrong"}" role="status"><strong>${ok ? "Juist." : `Het juiste antwoord is ${e(q.answerFront)}.`}</strong> ${e(q.answerFront)}: ${e(q.answerBack)} <em>Verschil met ${e(q.rivalFront)}:</em> ${e(q.rivalBack)}</div>`
+    : "";
+  return `${feedback}
+  <div class="game-prompt-card">
+    <span class="small muted">A of B — welk begrip past hierbij?</span>
+    <p class="tf-statement">${e(q.prompt)}</p>
+  </div>
+  <div class="choice-grid">
+    ${q.options
+      .map((opt, idx) => {
+        const isPicked = g.answered === opt.noteId;
+        const isRight = answered && opt.noteId === q.answerId;
+        const isWrong = answered && isPicked && opt.noteId !== q.answerId;
+        return `<button type="button" class="choice-card ${isRight ? "is-ok" : ""} ${isWrong ? "is-wrong" : ""}" data-action="game-duel-pick" data-note="${e(opt.noteId)}" ${answered ? "disabled" : ""}>
+          <kbd>${idx + 1}</kbd>
+          <strong>${e(opt.front)}</strong>
+        </button>`;
+      })
+      .join("")}
+  </div>
+  ${answered ? `<div class="actions game-actions">${button(g.index + 1 < g.data.questions.length ? "Volgende vraag" : "Ronde afronden", "game-next", "primary", "", "arrow")}</div>` : ""}`;
+}
+
+function trueFalseQuestionBody(g, q) {
+  const answered = g.answered != null;
+  const ok = g.answered === q.isTrue;
+  const feedback = answered
+    ? `<div class="game-feedback ${ok ? "is-ok" : "is-wrong"}" role="status"><strong>${ok ? "Goed." : "Niet helemaal."}</strong> ${e(q.explanation)}</div>`
+    : "";
+  return `${feedback}
+  <div class="game-prompt-card">
+    <span class="small muted">${q.statementKind === "thinker" ? "Klopt deze denker?" : "Klopt deze definitie?"}</span>
+    <h2>${e(q.front)}</h2>
+    <p class="tf-statement">${q.statementKind === "thinker" ? `Hoort bij <strong>${e(q.shown)}</strong>` : e(q.shown)}</p>
+  </div>
+  <div class="choice-grid">
+    <button type="button" class="choice-card ${answered && q.isTrue ? "is-ok" : ""} ${answered && g.answered === true && !q.isTrue ? "is-wrong" : ""}" data-action="game-tf-pick" data-value="true" ${answered ? "disabled" : ""}><kbd>1</kbd><strong>Waar</strong></button>
+    <button type="button" class="choice-card ${answered && !q.isTrue ? "is-ok" : ""} ${answered && g.answered === false && q.isTrue ? "is-wrong" : ""}" data-action="game-tf-pick" data-value="false" ${answered ? "disabled" : ""}><kbd>2</kbd><strong>Niet waar</strong></button>
+  </div>
+  ${answered ? `<div class="actions game-actions">${button(g.index + 1 < g.data.questions.length ? "Volgende vraag" : "Ronde afronden", "game-next", "primary", "", "arrow")}</div>` : ""}`;
+}
+
+function typeQuestionBody(g, q) {
+  const answered = g.answered != null;
+  const ok = Boolean(g.typeOk);
+  const feedback = answered
+    ? `<div class="game-feedback ${ok ? "is-ok" : "is-wrong"}" role="status"><strong>${ok ? "Juist." : `Antwoord: ${e(q.answer)}.`}</strong> ${q.thinker ? `(${e(q.thinker)}) ` : ""}${e(q.back)}</div>`
+    : "";
+  return `${feedback}
+  <div class="game-prompt-card">
+    <span class="small muted">${q.chapter ? `Hoofdstuk ${e(q.chapter)} · ` : ""}Typ het passende begrip</span>
+    <p class="tf-statement">${e(q.prompt)}</p>
+    ${g.hintShown && !answered ? `<p class="small muted">${e(q.hint)}</p>` : ""}
+  </div>
+  ${
+    answered
+      ? `<div class="actions game-actions">${button(g.index + 1 < g.data.questions.length ? "Volgende vraag" : "Ronde afronden", "game-next", "primary", "", "arrow")}</div>`
+      : `<form id="game-type-form" class="type-form">
+          <input type="text" id="game-type-input" class="type-input" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Typ je antwoord…" value="${e(g.draftInput ?? "")}">
+          <div class="actions game-actions">
+            ${g.hintShown ? "" : button("Hint", "game-type-hint", "ghost", "", "bulb")}
+            ${button("Weet ik niet", "game-type-skip", "ghost", "", "arrow")}
+            <button type="submit" class="btn primary">${icon("check")} Controleer</button>
+          </div>
+        </form>`
+  }`;
+}
+
+function examBody(g) {
+  const q = g.data.questions[g.index];
+  const label = {
+    duel: "Verwar-duel",
+    truefalse: "Waar / Niet waar",
+    detective: "Wie zou dit zeggen?",
+    intruder: "De Indringer",
+    type: "Typen",
+  }[q.kind] ?? "Vraag";
+  const inner =
+    q.kind === "duel"
+      ? duelQuestionBody(g, q)
+      : q.kind === "truefalse"
+        ? trueFalseQuestionBody(g, q)
+        : q.kind === "detective"
+          ? detectiveQuestionBody(g, q)
+          : q.kind === "intruder"
+            ? intruderQuestionBody(g, q)
+            : typeQuestionBody(g, q);
+  return `<div class="exam-kind"><span class="pill">${e(label)}</span></div>${inner}`;
 }
 
 function lineBody(g) {
@@ -459,6 +558,22 @@ export function playRoundView(state, set, g) {
     pct = (g.index / g.data.items.length) * 100;
     meta = `${g.index + 1}/${g.data.items.length}`;
     body = sprintBody(g, isEink);
+  } else if (g.type === "duel") {
+    pct = (g.index / g.data.questions.length) * 100;
+    meta = `Vraag ${g.index + 1}/${g.data.questions.length}`;
+    body = duelQuestionBody(g, g.data.questions[g.index]);
+  } else if (g.type === "truefalse") {
+    pct = (g.index / g.data.questions.length) * 100;
+    meta = `Vraag ${g.index + 1}/${g.data.questions.length}`;
+    body = trueFalseQuestionBody(g, g.data.questions[g.index]);
+  } else if (g.type === "type") {
+    pct = (g.index / g.data.questions.length) * 100;
+    meta = `Vraag ${g.index + 1}/${g.data.questions.length}`;
+    body = typeQuestionBody(g, g.data.questions[g.index]);
+  } else if (g.type === "exam") {
+    pct = (g.index / g.data.questions.length) * 100;
+    meta = `Vraag ${g.index + 1}/${g.data.questions.length}`;
+    body = examBody(g);
   }
   return roundFrame(set, g.title, pct, meta, body);
 }

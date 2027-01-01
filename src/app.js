@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.74";
-import { icon } from "./icons.js?v=3.1.74";
-import { markdown } from "./markdown.js?v=3.1.74";
+} from "./utils.js?v=3.1.75";
+import { icon } from "./icons.js?v=3.1.75";
+import { markdown } from "./markdown.js?v=3.1.75";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   planImportUpdates,
-} from "./parser.js?v=3.1.74";
+} from "./parser.js?v=3.1.75";
 import {
   emptyCollection,
   validateCollection,
@@ -51,26 +51,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.74";
+} from "./model.js?v=3.1.75";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.74";
+} from "./storage.js?v=3.1.75";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.74";
+} from "./scheduler.js?v=3.1.75";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.74";
-import { guideView } from "./guide.js?v=3.1.74";
+} from "./study.js?v=3.1.75";
+import { guideView } from "./guide.js?v=3.1.75";
 import {
   prepareStep,
   startExploration,
@@ -81,27 +81,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.74";
+} from "./learning.js?v=3.1.75";
 import {
   chapterLabel,
   levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.74";
-import { studyScreen } from "./study-ui.js?v=3.1.74";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.74";
-import { emailView } from "./email-ui.js?v=3.1.74";
-import { setupSwipe } from "./swipe.js?v=3.1.74";
-import { CloudConnection } from "./cloud.js?v=3.1.74";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.74";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.74";
+} from "./curriculum.js?v=3.1.75";
+import { studyScreen } from "./study-ui.js?v=3.1.75";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.75";
+import { emailView } from "./email-ui.js?v=3.1.75";
+import { setupSwipe } from "./swipe.js?v=3.1.75";
+import { CloudConnection } from "./cloud.js?v=3.1.75";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.75";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.75";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.74";
+} from "./interface.js?v=3.1.75";
 import {
   routeURL,
   route,
@@ -112,7 +112,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.74";
+} from "./app-helpers.js?v=3.1.75";
 import {
   sidebarHTML,
   todayView,
@@ -120,13 +120,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.74";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.74";
+} from "./views.js?v=3.1.75";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.75";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.74";
+} from "./session-store.js?v=3.1.75";
 import {
   scopeNotesForGame,
   noteCardId,
@@ -138,9 +138,14 @@ import {
   buildDetectiveRound,
   buildLineRound,
   buildSprintRound,
+  buildDuelRound,
+  buildTrueFalseRound,
+  buildTypeRound,
+  checkTypedAnswer,
+  buildExamRound,
   isMatchAnswerEqual,
-} from "./games.js?v=3.1.74";
-import { playLobbyView, playRoundView } from "./games-ui.js?v=3.1.74";
+} from "./games.js?v=3.1.75";
+import { playLobbyView, playRoundView } from "./games-ui.js?v=3.1.75";
 
 let cloud;
 let state,
@@ -564,12 +569,17 @@ function startGameRound(setId, type, opts = {}) {
       detective: "Wie zou dit zeggen?",
       line: "De Grote Lijn",
       sprint: "2-Zinnen-Sprint",
+      duel: "Verwar-duel (A of B)",
+      truefalse: "Waar / Niet waar",
+      type: "Typen (Write)",
+      exam: "Mini-Examentest",
     }[type],
     correct: 0,
     total: 0,
     finished: false,
     feedback: null,
     pendingLogs: [],
+    wrongQuestions: [],
   };
   if (type === "match") {
     const data = buildMatchRound(notes, { mode: opts.mode || "def" });
@@ -687,6 +697,59 @@ function startGameRound(setId, type, opts = {}) {
     };
     renderApp();
     startSprintTimer();
+    return;
+  } else if (type === "duel") {
+    const data = buildDuelRound(notes);
+    if (!data) {
+      toast("Geen verwar:: koppelingen gevonden.");
+      return;
+    }
+    game = { ...base, data, total: data.questions.length, index: 0, answered: null };
+  } else if (type === "truefalse") {
+    const data = buildTrueFalseRound(notes);
+    if (!data) {
+      toast("Minstens 2 kaarten nodig.");
+      return;
+    }
+    game = { ...base, data, total: data.questions.length, index: 0, answered: null };
+  } else if (type === "type") {
+    const data = buildTypeRound(notes);
+    if (!data) {
+      toast("Geen kaarten in deze selectie.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: data.questions.length,
+      index: 0,
+      answered: null,
+      typeOk: false,
+      hintShown: false,
+      draftInput: "",
+    };
+    renderApp();
+    setTimeout(() => $("#game-type-input")?.focus(), 0);
+    return;
+  } else if (type === "exam") {
+    const data = buildExamRound(notes, { set });
+    if (!data) {
+      toast("Minstens 4 kaarten nodig.");
+      return;
+    }
+    game = {
+      ...base,
+      data,
+      total: data.questions.length,
+      index: 0,
+      answered: null,
+      typeOk: false,
+      hintShown: false,
+      draftInput: "",
+    };
+    renderApp();
+    if (data.questions[0]?.kind === "type")
+      setTimeout(() => $("#game-type-input")?.focus(), 0);
     return;
   }
   renderApp();
@@ -1428,6 +1491,29 @@ async function handleClick(event) {
       case "game-replay":
         if (game) startGameRound(game.setId, game.type, game.opts);
         break;
+      case "game-retry-wrong": {
+        if (!game?.wrongQuestions?.length) break;
+        const retryQs = game.wrongQuestions.slice();
+        game = {
+          ...game,
+          data: { ...game.data, questions: retryQs },
+          total: retryQs.length,
+          correct: 0,
+          index: 0,
+          answered: null,
+          typeOk: false,
+          hintShown: false,
+          draftInput: "",
+          finished: false,
+          feedback: null,
+          pendingLogs: [],
+          wrongQuestions: [],
+        };
+        renderApp();
+        if (retryQs[0]?.kind === "type")
+          setTimeout(() => $("#game-type-input")?.focus(), 0);
+        break;
+      }
       case "game-finish":
         await finishGameRound();
         break;
@@ -1615,6 +1701,7 @@ async function handleClick(event) {
         game.answered = el.dataset.note;
         const ok = game.answered === q.intruderId;
         if (ok) game.correct++;
+        else game.wrongQuestions.push(q);
         recordGameLog(game, q.intruderId, ok);
         renderApp();
         break;
@@ -1625,7 +1712,47 @@ async function handleClick(event) {
         game.answered = el.dataset.choice;
         const ok = game.answered === q.answer;
         if (ok) game.correct++;
+        else game.wrongQuestions.push(q);
         recordGameLog(game, q.noteId, ok);
+        renderApp();
+        break;
+      }
+      case "game-duel-pick": {
+        if (!game || game.answered != null) break;
+        const q = game.data.questions[game.index];
+        game.answered = el.dataset.note;
+        const ok = game.answered === q.answerId;
+        if (ok) game.correct++;
+        else game.wrongQuestions.push(q);
+        recordGameLog(game, q.noteId, ok);
+        renderApp();
+        break;
+      }
+      case "game-tf-pick": {
+        if (!game || game.answered != null) break;
+        const q = game.data.questions[game.index];
+        game.answered = el.dataset.value === "true";
+        const ok = game.answered === q.isTrue;
+        if (ok) game.correct++;
+        else game.wrongQuestions.push(q);
+        recordGameLog(game, q.noteId, ok);
+        renderApp();
+        break;
+      }
+      case "game-type-hint":
+        if (!game) break;
+        game.draftInput = $("#game-type-input")?.value ?? game.draftInput ?? "";
+        game.hintShown = true;
+        renderApp();
+        setTimeout(() => $("#game-type-input")?.focus(), 0);
+        break;
+      case "game-type-skip": {
+        if (!game || game.answered != null) break;
+        const q = game.data.questions[game.index];
+        game.answered = "";
+        game.typeOk = false;
+        game.wrongQuestions.push(q);
+        recordGameLog(game, q.noteId, false);
         renderApp();
         break;
       }
@@ -1633,12 +1760,17 @@ async function handleClick(event) {
         if (!game) break;
         game.index++;
         game.answered = null;
+        game.typeOk = false;
+        game.hintShown = false;
+        game.draftInput = "";
         const len = game.data.questions.length;
         if (game.index >= len) {
           await finishGameRound();
           break;
         }
         renderApp();
+        if (game.data.questions[game.index]?.kind === "type")
+          setTimeout(() => $("#game-type-input")?.focus(), 0);
         break;
       }
       case "game-sprint-reveal":
@@ -2614,6 +2746,20 @@ document.addEventListener("change", async (event) => {
   }
 });
 document.addEventListener("submit", async (event) => {
+  if (event.target.id === "game-type-form") {
+    event.preventDefault();
+    if (!game || game.answered != null) return;
+    const q = game.data.questions[game.index];
+    const value = $("#game-type-input")?.value ?? "";
+    const ok = checkTypedAnswer(value, q.answer);
+    game.answered = value;
+    game.typeOk = ok;
+    if (ok) game.correct++;
+    else game.wrongQuestions.push(q);
+    recordGameLog(game, q.noteId, ok);
+    renderApp();
+    return;
+  }
   if (event.target.id === "email-auth-form") {
     await submitEmail(event);
     return;
@@ -2797,7 +2943,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.74");
+        const response = await fetch("./data/starter.json?v=3.1.75");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {
