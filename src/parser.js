@@ -1,5 +1,5 @@
-import { normalize } from "./utils.js?v=3.1.70";
-import { validateLearning } from "./learning.js?v=3.1.70";
+import { normalize } from "./utils.js?v=3.1.71";
+import { validateLearning } from "./learning.js?v=3.1.71";
 export class ImportError extends Error {
   constructor(message) {
     super(message);
@@ -387,42 +387,98 @@ export function noteImportKey(n) {
 export function noteMatchKey(n) {
   return JSON.stringify([n.kind, normalize(n.front)]);
 }
+function tagValue(note, prefix) {
+  const tag = (note.tags ?? []).find((t) => t.startsWith(prefix));
+  return tag ? tag.slice(prefix.length) : "";
+}
 // Classify imported notes against existing notes in the target set:
 // - Exact match (noteImportKey) -> unchanged (skip)
 // - Unique match on [kind, normalized front] -> update (preserving FSRS progress)
-// - Ambiguous homonym (2+ existing with same front) -> treat as add unless exact match
+// - Multiple matches -> narrow by hoofdstuk:: tag before falling back to ambiguous
+// - Also reports existing notes within the same niveau:: / hoofdstuk:: scope
+//   that are missing from the import (e.g. renamed or removed terms).
 export function planImportUpdates(
   existingNotes,
   incomingNotes,
   { updateExisting = true } = {},
 ) {
-  const exactKeys = new Set(existingNotes.map(noteImportKey));
+  const byExact = new Map();
   const byMatch = new Map();
   for (const n of existingNotes) {
+    const exact = noteImportKey(n);
+    const exactList = byExact.get(exact);
+    if (exactList) exactList.push(n);
+    else byExact.set(exact, [n]);
     const k = noteMatchKey(n);
     const list = byMatch.get(k);
     if (list) list.push(n);
     else byMatch.set(k, [n]);
   }
-  const plan = { add: [], update: [], unchanged: 0, ambiguous: 0 };
+  const addedExactKeys = new Set();
+  const usedTargetIds = new Set();
+  const matchedIds = new Set();
+  const plan = {
+    add: [],
+    update: [],
+    unchanged: 0,
+    ambiguous: 0,
+    ambiguousList: [],
+    missing: [],
+  };
   for (const note of incomingNotes) {
     const exact = noteImportKey(note);
-    if (exactKeys.has(exact)) {
+    const exactMatches = byExact.get(exact);
+    if (exactMatches?.length || addedExactKeys.has(exact)) {
+      if (exactMatches) for (const m of exactMatches) matchedIds.add(m.id);
       plan.unchanged++;
       continue;
     }
     if (updateExisting) {
-      const matches = byMatch.get(noteMatchKey(note)) ?? [];
-      if (matches.length === 1) {
-        const target = matches[0];
+      let candidates = (byMatch.get(noteMatchKey(note)) ?? []).filter(
+        (n) => !usedTargetIds.has(n.id),
+      );
+      if (candidates.length > 1) {
+        const ch = tagValue(note, "hoofdstuk::");
+        if (ch) {
+          const sameChapter = candidates.filter(
+            (n) => tagValue(n, "hoofdstuk::") === ch,
+          );
+          if (sameChapter.length) candidates = sameChapter;
+        }
+      }
+      if (candidates.length === 1) {
+        const target = candidates[0];
+        usedTargetIds.add(target.id);
+        matchedIds.add(target.id);
         plan.update.push({ target, note });
-        exactKeys.add(exact);
+        addedExactKeys.add(exact);
         continue;
       }
-      if (matches.length > 1) plan.ambiguous++;
+      if (candidates.length > 1) {
+        plan.ambiguous++;
+        plan.ambiguousList.push({ note, matches: candidates });
+        for (const m of candidates) matchedIds.add(m.id);
+      }
     }
     plan.add.push(note);
-    exactKeys.add(exact);
+    addedExactKeys.add(exact);
+  }
+  const incomingLevels = new Set(
+    incomingNotes.map((n) => tagValue(n, "niveau::")).filter(Boolean),
+  );
+  const incomingChapters = new Set(
+    incomingNotes.map((n) => tagValue(n, "hoofdstuk::")).filter(Boolean),
+  );
+  for (const ex of existingNotes) {
+    if (matchedIds.has(ex.id)) continue;
+    if (incomingLevels.size && !incomingLevels.has(tagValue(ex, "niveau::")))
+      continue;
+    if (
+      incomingChapters.size &&
+      !incomingChapters.has(tagValue(ex, "hoofdstuk::"))
+    )
+      continue;
+    plan.missing.push(ex);
   }
   return plan;
 }

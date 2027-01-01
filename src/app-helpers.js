@@ -1,7 +1,7 @@
 // Pure UI and routing helpers shared across app.js, views.js, and modals.js.
-import { escapeHTML as e } from "./utils.js?v=3.1.70";
-import { icon } from "./icons.js?v=3.1.70";
-import { folderDescendants, folderPath } from "./model.js?v=3.1.70";
+import { escapeHTML as e } from "./utils.js?v=3.1.71";
+import { icon } from "./icons.js?v=3.1.71";
+import { folderDescendants, folderPath } from "./model.js?v=3.1.71";
 
 export const routeURL = (type, id = "") =>
   `#/${type}${id ? "/" + encodeURIComponent(id) : ""}`;

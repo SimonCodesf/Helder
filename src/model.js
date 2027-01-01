@@ -1,12 +1,17 @@
-import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.70";
+import { uid, localDay, nextMidnight, normalize } from "./utils.js?v=3.1.71";
 import {
   emptySchedule,
   State,
   retrievability,
   MAX_INTERVAL_DAYS,
-} from "./scheduler.js?v=3.1.70";
-import { validateNote, clozeMatches } from "./parser.js?v=3.1.70";
-import { exploredCardIds } from "./learning.js?v=3.1.70";
+} from "./scheduler.js?v=3.1.71";
+import {
+  validateNote,
+  clozeMatches,
+  noteMatchKey,
+  noteImportKey,
+} from "./parser.js?v=3.1.71";
+import { exploredCardIds } from "./learning.js?v=3.1.71";
 export const SCHEMA_VERSION = 1;
 export const DEFAULT_SETTINGS = {
   newPerDay: 15,
@@ -231,6 +236,99 @@ export function deleteNotes(state, ids) {
   state.activities = (state.activities ?? []).filter(
     (a) => !cards.has(a.cardId),
   );
+}
+// Find duplicate notes inside one set sharing [kind, normalized front, chapter].
+// Homonyms in different chapters (e.g. doxa T2 vs T4) stay separate.
+export function duplicateGroupsForSet(state, setId) {
+  const cardsByNote = new Map();
+  for (const c of state.cards) {
+    const list = cardsByNote.get(c.noteId);
+    if (list) list.push(c.id);
+    else cardsByNote.set(c.noteId, [c.id]);
+  }
+  const revCounts = new Map();
+  for (const r of state.reviews ?? [])
+    revCounts.set(r.cardId, (revCounts.get(r.cardId) ?? 0) + 1);
+  const actCounts = new Map();
+  for (const a of state.activities ?? [])
+    actCounts.set(a.cardId, (actCounts.get(a.cardId) ?? 0) + 1);
+  const historyScore = (noteId) => {
+    let score = 0;
+    for (const cid of cardsByNote.get(noteId) ?? [])
+      score += (revCounts.get(cid) ?? 0) + (actCounts.get(cid) ?? 0);
+    return score;
+  };
+  const byKey = new Map();
+  for (const n of state.notes) {
+    if (n.setId !== setId) continue;
+    const key = `${noteMatchKey(n)}\0${noteChapterKey(n)}`;
+    const list = byKey.get(key);
+    if (list) list.push(n);
+    else byKey.set(key, [n]);
+  }
+  const groups = [];
+  let removableCount = 0;
+  let skippedCount = 0;
+  for (const list of byKey.values()) {
+    if (list.length < 2) continue;
+    const ranked = [...list]
+      .map((note) => ({ note, history: historyScore(note.id) }))
+      .sort(
+        (a, b) => b.history - a.history || a.note.createdAt - b.note.createdAt,
+      );
+    const keep = ranked[0].note;
+    const latest = [...list].sort(
+      (a, b) =>
+        (b.updatedAt ?? b.createdAt) - (a.updatedAt ?? a.createdAt) ||
+        b.createdAt - a.createdAt,
+    )[0];
+    const removable = ranked
+      .slice(1)
+      .filter((item) => item.history === 0)
+      .map((item) => item.note);
+    const skipped = ranked
+      .slice(1)
+      .filter((item) => item.history > 0)
+      .map((item) => item.note);
+    removableCount += removable.length;
+    skippedCount += skipped.length;
+    groups.push({ keep, latest, removable, skipped });
+  }
+  return { groups, removableCount, skippedCount };
+}
+// Safely merge duplicate notes inside a set: keep the note with learning history
+// (or oldest), apply the latest copy's content, preserve starred/schedule/reviews,
+// and only delete extra copies that have zero reviews and zero activities.
+export function mergeDuplicateNotes(state, setId) {
+  const { groups, skippedCount } = duplicateGroupsForSet(state, setId);
+  const toDelete = [];
+  let updated = 0;
+  for (const { keep, latest, removable } of groups) {
+    const starred =
+      Boolean(keep.starred) ||
+      Boolean(latest.starred) ||
+      removable.some((n) => n.starred);
+    if (
+      (latest.id !== keep.id &&
+        noteImportKey(latest) !== noteImportKey(keep)) ||
+      starred !== Boolean(keep.starred)
+    ) {
+      upsertNote(state, setId, { ...latest, starred }, keep.id);
+      updated++;
+    }
+    for (const extra of removable) toDelete.push(extra.id);
+  }
+  if (toDelete.length) {
+    deleteNotes(state, toDelete);
+    const set = state.sets.find((s) => s.id === setId);
+    if (set) set.updatedAt = Date.now();
+  }
+  return {
+    groups: groups.length,
+    updated,
+    removed: toDelete.length,
+    skipped: skippedCount,
+  };
 }
 // Swap question and answer for a whole set (e.g. French term to Dutch term).
 // Basic and reverse notes flip; cloze notes are skipped because their

@@ -1,5 +1,5 @@
-import { escapeHTML as e } from "./utils.js?v=3.1.70";
-import { icon } from "./icons.js?v=3.1.70";
+import { escapeHTML as e } from "./utils.js?v=3.1.71";
+import { icon } from "./icons.js?v=3.1.71";
 export function cloudPanel(cloud, button) {
   const phase = cloud?.phase ?? "local",
     loading = !!cloud?.loading && !cloud?.config,

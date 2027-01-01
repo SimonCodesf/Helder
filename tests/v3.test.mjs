@@ -5,6 +5,8 @@ import {
   emptyCollection,
   newSet,
   upsertNote,
+  duplicateGroupsForSet,
+  mergeDuplicateNotes,
   setChapterArchived,
   setAllChaptersArchived,
   isChapterArchived,
@@ -1184,4 +1186,131 @@ test("eink theme validates, stays device-local in sync snapshots, and suppresses
   cc.markDirty();
   assert.equal(cc.phase, "pending");
   assert.equal(cc.timer, null);
+});
+
+test("planImportUpdates narrows ambiguous fronts by chapter and scopes missing notes", () => {
+  const existing = [
+    {
+      id: "d2",
+      kind: "basic",
+      front: "doxa",
+      back: "Parmenides oud",
+      tags: ["niveau::2", "hoofdstuk::T2"],
+    },
+    {
+      id: "d4",
+      kind: "basic",
+      front: "doxa",
+      back: "Plato oud",
+      tags: ["niveau::2", "hoofdstuk::T4"],
+    },
+    {
+      id: "old2",
+      kind: "basic",
+      front: "oud begrip",
+      back: "weg",
+      tags: ["niveau::2", "hoofdstuk::T2"],
+    },
+    {
+      id: "lvl1",
+      kind: "basic",
+      front: "basis",
+      back: "blijft",
+      tags: ["niveau::1", "hoofdstuk::H1"],
+    },
+  ];
+  const incoming = [
+    {
+      kind: "basic",
+      front: "doxa",
+      back: "Parmenides nieuw",
+      tags: ["niveau::2", "hoofdstuk::T2"],
+    },
+  ];
+  const plan = planImportUpdates(existing, incoming, { updateExisting: true });
+  assert.equal(plan.ambiguous, 0);
+  assert.equal(plan.update.length, 1);
+  assert.equal(plan.update[0].target.id, "d2");
+  assert.equal(plan.missing.length, 1);
+  assert.equal(plan.missing[0].id, "old2");
+});
+
+test("duplicateGroupsForSet and mergeDuplicateNotes preserve history and skip reviewed extras", () => {
+  const s = emptyCollection();
+  const set = newSet(s, { title: "AMF" });
+  const old = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "a-lêtheia",
+    back: "Oud",
+    tags: ["niveau::2", "hoofdstuk::T2"],
+  });
+  old.createdAt = 1000;
+  old.updatedAt = 1000;
+  const oldCard = s.cards.find((c) => c.noteId === old.id);
+  s.reviews.push({
+    id: "r1",
+    cardId: oldCard.id,
+    rating: 3,
+    reviewedAt: 1500,
+    elapsedDays: 0,
+  });
+  const dup = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "a-lêtheia",
+    back: "Nieuw",
+    tags: ["niveau::2", "hoofdstuk::T2"],
+    starred: true,
+  });
+  dup.createdAt = 2000;
+  dup.updatedAt = 2000;
+  // Same front in another chapter must NOT be merged.
+  const otherChapter = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "a-lêtheia",
+    back: "Ander hoofdstuk",
+    tags: ["niveau::2", "hoofdstuk::T4"],
+  });
+  // Reviewed duplicate group: extra with review must be skipped, not deleted.
+  const r1 = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "logos",
+    back: "v1",
+    tags: ["niveau::2", "hoofdstuk::T2"],
+  });
+  const r2 = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "logos",
+    back: "v2",
+    tags: ["niveau::2", "hoofdstuk::T2"],
+  });
+  s.reviews.push({
+    id: "r2",
+    cardId: s.cards.find((c) => c.noteId === r1.id).id,
+    rating: 3,
+    reviewedAt: 1600,
+    elapsedDays: 0,
+  });
+  s.reviews.push({
+    id: "r3",
+    cardId: s.cards.find((c) => c.noteId === r2.id).id,
+    rating: 3,
+    reviewedAt: 1700,
+    elapsedDays: 0,
+  });
+
+  const info = duplicateGroupsForSet(s, set.id);
+  assert.equal(info.groups.length, 2);
+  assert.equal(info.removableCount, 1);
+  assert.equal(info.skippedCount, 1);
+
+  const result = mergeDuplicateNotes(s, set.id);
+  assert.equal(result.removed, 1);
+  assert.equal(result.skipped, 1);
+  assert.equal(s.reviews.length, 3);
+  const kept = s.notes.find((n) => n.id === old.id);
+  assert.equal(kept.back, "Nieuw");
+  assert.equal(kept.starred, true);
+  assert.ok(s.notes.some((n) => n.id === otherChapter.id));
+  assert.ok(s.notes.some((n) => n.id === r1.id));
+  assert.ok(s.notes.some((n) => n.id === r2.id));
 });

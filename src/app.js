@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.70";
-import { icon } from "./icons.js?v=3.1.70";
-import { markdown } from "./markdown.js?v=3.1.70";
+} from "./utils.js?v=3.1.71";
+import { icon } from "./icons.js?v=3.1.71";
+import { markdown } from "./markdown.js?v=3.1.71";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
   planImportUpdates,
-} from "./parser.js?v=3.1.70";
+} from "./parser.js?v=3.1.71";
 import {
   emptyCollection,
   validateCollection,
@@ -30,6 +30,8 @@ import {
   newSet,
   upsertNote,
   deleteNotes,
+  duplicateGroupsForSet,
+  mergeDuplicateNotes,
   resetSet,
   swapSetQA,
   setChapter,
@@ -49,26 +51,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.70";
+} from "./model.js?v=3.1.71";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.70";
+} from "./storage.js?v=3.1.71";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.70";
+} from "./scheduler.js?v=3.1.71";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.70";
-import { guideView } from "./guide.js?v=3.1.70";
+} from "./study.js?v=3.1.71";
+import { guideView } from "./guide.js?v=3.1.71";
 import {
   prepareStep,
   startExploration,
@@ -79,27 +81,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.70";
+} from "./learning.js?v=3.1.71";
 import {
   chapterLabel,
   levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.70";
-import { studyScreen } from "./study-ui.js?v=3.1.70";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.70";
-import { emailView } from "./email-ui.js?v=3.1.70";
-import { setupSwipe } from "./swipe.js?v=3.1.70";
-import { CloudConnection } from "./cloud.js?v=3.1.70";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.70";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.70";
+} from "./curriculum.js?v=3.1.71";
+import { studyScreen } from "./study-ui.js?v=3.1.71";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.71";
+import { emailView } from "./email-ui.js?v=3.1.71";
+import { setupSwipe } from "./swipe.js?v=3.1.71";
+import { CloudConnection } from "./cloud.js?v=3.1.71";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.71";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.71";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.70";
+} from "./interface.js?v=3.1.71";
 import {
   routeURL,
   route,
@@ -110,7 +112,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.70";
+} from "./app-helpers.js?v=3.1.71";
 import {
   sidebarHTML,
   todayView,
@@ -118,13 +120,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.70";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.70";
+} from "./views.js?v=3.1.71";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.71";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.70";
+} from "./session-store.js?v=3.1.71";
 
 let cloud;
 let state,
@@ -615,6 +617,67 @@ function renderBuilder() {
   );
   if (!manual && draft.importText) updateImportPreview();
 }
+function importListHTML(
+  title,
+  items,
+  renderItem,
+  { limit = 25, note = "" } = {},
+) {
+  if (!items.length) return "";
+  const shown = items.slice(0, limit);
+  const rest = items.length - shown.length;
+  return `<div class="import-group"><strong>${e(title)} (${items.length})</strong>${note ? `<p class="small muted">${e(note)}</p>` : ""}<ul>${shown.map(renderItem).join("")}</ul>${rest ? `<p class="small muted">En ${rest} andere.</p>` : ""}</div>`;
+}
+function importDetailsHTML(plan) {
+  if (!plan) return "";
+  const total =
+    plan.add.length +
+    plan.update.length +
+    plan.ambiguousList.length +
+    plan.missing.length;
+  if (!total) return "";
+  const short = (text) => {
+    const s = String(text ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+    return s.length > 90 ? s.slice(0, 89) + "…" : s;
+  };
+  const chTag = (n) => {
+    const t = (n.tags ?? []).find((v) => v.startsWith("hoofdstuk::"));
+    return t ? t.slice(11) : "";
+  };
+  const warn = plan.ambiguousList.length
+    ? `<p class="import-warning" role="status">Let op: ${countLabel(plan.ambiguousList.length, "vraag staat", "vragen staan")} al meerdere keren in deze set. Gebruik eerst ‘Dubbele kaarten samenvoegen’ in Set beheren om geen extra kopie aan te maken.</p>`
+    : "";
+  const body =
+    importListHTML(
+      "Dubbel in deze set",
+      plan.ambiguousList,
+      ({ note, matches }) =>
+        `<li><strong>${e(stripImages(note.front))}</strong> <span class="small muted">(${matches.length} kopieën${chTag(note) ? ` · ${e(chTag(note))}` : ""})</span></li>`,
+    ) +
+    importListHTML(
+      "Nieuw",
+      plan.add,
+      (n) =>
+        `<li>${e(stripImages(n.front))}${chTag(n) ? ` <span class="small muted">(${e(chTag(n))})</span>` : ""}</li>`,
+    ) +
+    importListHTML("Bijwerken", plan.update, ({ target, note }) => {
+      const backChanged =
+        (target.back ?? "").trim() !== (note.back ?? "").trim();
+      return `<li><strong>${e(stripImages(note.front))}</strong><span class="import-diff">${backChanged ? `${e(short(target.back))} → ${e(short(note.back))}` : "Alleen tags of extra velden aangepast"}</span></li>`;
+    }) +
+    importListHTML(
+      "Niet meer in dit bestand",
+      plan.missing,
+      (n) =>
+        `<li>${e(stripImages(n.front))}${chTag(n) ? ` <span class="small muted">(${e(chTag(n))})</span>` : ""}</li>`,
+      {
+        note: "Deze bestaande kaarten blijven gewoon staan; verwijder ze handmatig als ze hernoemd of overbodig zijn.",
+      },
+    );
+  return `${warn}<details class="import-details" ${plan.ambiguousList.length ? "open" : ""}><summary>${icon("down")}<span>Details bekijken</span></summary>${body}</details>`;
+}
 function updateImportPreview() {
   if (draft?.type !== "builder" || !$("#import-text")) return;
   builderSync();
@@ -655,9 +718,10 @@ function updateImportPreview() {
           plan.add.length ? `${plan.add.length} nieuw` : "",
           plan.update.length ? `${plan.update.length} bijwerken` : "",
           plan.unchanged ? `${plan.unchanged} ongewijzigd` : "",
+          plan.missing.length ? `${plan.missing.length} niet in bestand` : "",
         ].filter(Boolean)
       : [];
-    box.innerHTML = `<div class="preview-box"><strong>${countLabel(p.notes.length, "kaart", "kaarten")} gevonden</strong>${summaryParts.length ? `<p class="small muted">${summaryParts.join(" · ")}${plan.update.length ? " (planning blijft bewaard)" : ""}.</p>` : ""}${plan?.ambiguous ? `<p class="small muted">${plan.ambiguous} kaarten met dubbele vraagnaam worden als nieuw toegevoegd om vergissingen te voorkomen.</p>` : ""}${sameTitleSet ? `<p class="small muted">Tip: de set ‘${e(sameTitleSet.title)}’ bestaat al. Open die set → Kaarten toevoegen om bestaande kaarten bij te werken met behoud van je voortgang.</p>` : ""}${p.duplicates ? `<p class="small muted">${p.duplicates} exacte duplicaten in de import overgeslagen.</p>` : ""}${p.folderPath ? `<p class="small muted">Markdown-map: ${e(p.folderPath)}. Wordt gebruikt als hierboven geen map gekozen is.</p>` : ""}${p.notes
+    box.innerHTML = `<div class="preview-box"><strong>${countLabel(p.notes.length, "kaart", "kaarten")} gevonden</strong>${summaryParts.length ? `<p class="small muted">${summaryParts.join(" · ")}${plan.update.length ? " (planning blijft bewaard)" : ""}.</p>` : ""}${importDetailsHTML(plan)}${sameTitleSet ? `<p class="small muted">Tip: de set ‘${e(sameTitleSet.title)}’ bestaat al. Open die set → Kaarten toevoegen om bestaande kaarten bij te werken met behoud van je voortgang.</p>` : ""}${p.duplicates ? `<p class="small muted">${p.duplicates} exacte duplicaten in de import overgeslagen.</p>` : ""}${p.folderPath ? `<p class="small muted">Markdown-map: ${e(p.folderPath)}. Wordt gebruikt als hierboven geen map gekozen is.</p>` : ""}${p.notes
       .slice(0, 3)
       .map(
         (n) =>
@@ -783,12 +847,13 @@ function openSetEditor(id) {
   if (!set) return;
   const hasActiveNotes = scopeNotes(state, { type: "set", id }).length > 0;
   const hasAnyNotes = state.notes.some((n) => n.setId === id);
+  const dupInfo = duplicateGroupsForSet(state, id);
   draft = { type: "set", id };
   openModal(
     "Set beheren",
     "Verplaatsen of exporteren verandert de leerplanning niet.",
     `<div class="field"><label for="set-title">Naam</label><input type="text" id="set-title" maxlength="200" value="${e(set.title)}"></div><div class="field"><label for="set-description">Beschrijving</label><textarea id="set-description">${e(set.description)}</textarea></div><div class="field"><label for="set-folder">Map</label><select id="set-folder">${folderOptions(set.folderId)}</select></div><div class="check-field"><input type="checkbox" id="set-daily" ${set.daily ? "checked" : ""}><label for="set-daily">Elke dag oefenen<div class="help">Toont deze set als verplichte rij in je weekraster op Vandaag. Standaard uit.</div></label></div><details class="editor-extras"><summary>${icon("folder")}<span>Niveau- en hoofdstuknamen</span>${icon("down")}</summary><p class="small muted">Dit verandert alleen de namen in het overzicht, niet de tags of planning.</p><div class="field"><label for="set-levels">Niveaus</label><textarea id="set-levels" placeholder="1 = Basis&#10;2 = Verdieping&#10;3 = Toepassen">${e(labelText(state, set, "levels"))}</textarea></div><div class="field"><label for="set-chapters">Hoofdstukken</label><textarea id="set-chapters" placeholder="H1 = Inleiding">${e(labelText(state, set, "chapters"))}</textarea></div></details><div class="actions">${button("Markdown exporteren", "export-set", "", `data-id="${e(id)}" data-format="markdown"`, "download")}${button("TSV exporteren", "export-set", "", `data-id="${e(id)}" data-format="tsv"`, "download")}</div><p class="small muted" style="margin-top:12px">Deze exports bewaren kaartinhoud, geen voortgang. Gebruik voor voortgang de volledige back-up.</p>`,
-    `<div class="actions">${hasAnyNotes ? button(hasActiveNotes ? "Alle hoofdstukken archiveren" : "Alle hoofdstukken herstellen", hasActiveNotes ? "archive-all-chapters" : "unarchive-all-chapters", "ghost", `data-id="${e(id)}"`, hasActiveNotes ? "archive" : "undo") : ""}${button("Opnieuw beginnen", "reset-set", "ghost", `data-id="${e(id)}"`, "refresh")}${button("Vraag en antwoord omdraaien", "swap-set", "ghost", `data-id="${e(id)}"`, "swap")}${button("Set verwijderen", "delete-set", "danger", `data-id="${e(id)}"`, "trash")}${button("Annuleren", "close-modal")}${button("Bewaren", "save-set", "primary")}</div>`,
+    `<div class="actions">${dupInfo.removableCount ? button(`Dubbele kaarten samenvoegen (${dupInfo.removableCount})`, "dedupe-set", "ghost", `data-id="${e(id)}"`, "stack") : ""}${hasAnyNotes ? button(hasActiveNotes ? "Alle hoofdstukken archiveren" : "Alle hoofdstukken herstellen", hasActiveNotes ? "archive-all-chapters" : "unarchive-all-chapters", "ghost", `data-id="${e(id)}"`, hasActiveNotes ? "archive" : "undo") : ""}${button("Opnieuw beginnen", "reset-set", "ghost", `data-id="${e(id)}"`, "refresh")}${button("Vraag en antwoord omdraaien", "swap-set", "ghost", `data-id="${e(id)}"`, "swap")}${button("Set verwijderen", "delete-set", "danger", `data-id="${e(id)}"`, "trash")}${button("Annuleren", "close-modal")}${button("Bewaren", "save-set", "primary")}</div>`,
   );
 }
 function openDeadlineEditor(setId, kind, key) {
@@ -1558,6 +1623,29 @@ async function handleClick(event) {
           },
         );
         break;
+      case "dedupe-set": {
+        const dupInfo = duplicateGroupsForSet(state, id);
+        if (!dupInfo.removableCount) {
+          toast("Geen veilige duplicaten om samen te voegen.");
+          break;
+        }
+        confirmModal(
+          "Dubbele kaarten samenvoegen?",
+          `Er worden ${countLabel(dupInfo.removableCount, "dubbele kopie", "dubbele kopieën")} zonder reviews verwijderd in ${countLabel(dupInfo.groups.length, "groep", "groepen")}. Per groep blijft de kaart met de oudste/meeste voortgang staan en wordt de nieuwste tekst overgenomen.${dupInfo.skippedCount ? ` ${dupInfo.skippedCount} extra kopieën met eigen reviews blijven bewaard.` : ""}`,
+          async () => {
+            const result = await mutate((next) =>
+              mergeDuplicateNotes(next, id),
+            );
+            modal.close();
+            draft = null;
+            toast(
+              `${countLabel(result.removed, "dubbele kaart", "dubbele kaarten")} samengevoegd${result.skipped ? ` (${result.skipped} met eigen reviews bewaard)` : ""}.`,
+            );
+          },
+          { label: "Samenvoegen", danger: false },
+        );
+        break;
+      }
       case "save-set": {
         const title = $("#set-title").value.trim(),
           description = $("#set-description").value.trim(),
@@ -2154,7 +2242,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.70");
+        const response = await fetch("./data/starter.json?v=3.1.71");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {
