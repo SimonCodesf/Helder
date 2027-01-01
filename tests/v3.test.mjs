@@ -21,7 +21,12 @@ import {
   scopeCards,
   validateCollection,
 } from "../src/model.js";
-import { parseImport, toMarkdown, validateNote } from "../src/parser.js";
+import {
+  parseImport,
+  toMarkdown,
+  validateNote,
+  planImportUpdates,
+} from "../src/parser.js";
 import {
   progressFor,
   structureFor,
@@ -1051,4 +1056,112 @@ test("Deadlines validate, clamp due dates, compute daily pace, and order exam qu
   assert.equal(m.conflicts.length, 0);
   assert.equal(m.collection.sets[0].curriculum.deadlines.levels["2"], "2027-02-01");
   assert.equal(m.collection.sets[0].curriculum.deadlines.chapters.H3, "2027-01-15");
+});
+
+test("planImportUpdates updates existing notes in place while keeping FSRS progress, reviews, and flags", () => {
+  const s = emptyCollection(),
+    set = newSet(s, { title: "Vak" });
+  const existing = upsertNote(s, set.id, {
+    kind: "basic",
+    front: "Achsenseit",
+    back: "Oude uitleg",
+    tags: ["hoofdstuk::H1"],
+    starred: true,
+  });
+  const card = s.cards.find((c) => c.noteId === existing.id);
+  card.schedule.state = 2;
+  card.schedule.reps = 4;
+  card.schedule.stability = 12;
+  card.suspended = true;
+  s.reviews.push({
+    id: "r1",
+    cardId: card.id,
+    time: Date.now() - 86400000,
+    day: "2026-12-31",
+    rating: 3,
+    wasNew: false,
+  });
+
+  const incoming = [
+    {
+      kind: "basic",
+      front: "achsenseit!", // normalized match -> update
+      back: "Verbeterde uitleg",
+      tags: ["hoofdstuk::H1", "niveau::1"],
+      hint: "Denk aan Jaspers",
+    },
+    {
+      kind: "basic",
+      front: "Nieuwe term",
+      back: "Nieuw antwoord",
+      tags: ["hoofdstuk::H2"],
+    },
+  ];
+
+  const plan = planImportUpdates([existing], incoming, { updateExisting: true });
+  assert.equal(plan.update.length, 1);
+  assert.equal(plan.add.length, 1);
+  assert.equal(plan.unchanged, 0);
+
+  for (const { target, note } of plan.update)
+    upsertNote(s, set.id, note, target.id);
+  for (const note of plan.add) upsertNote(s, set.id, note);
+
+  assert.equal(s.notes.length, 2);
+  const updated = s.notes.find((n) => n.id === existing.id);
+  assert.equal(updated.back, "Verbeterde uitleg");
+  assert.equal(updated.hint, "Denk aan Jaspers");
+  assert.equal(updated.starred, true);
+  assert.equal(card.schedule.reps, 4);
+  assert.equal(card.schedule.stability, 12);
+  assert.equal(card.suspended, true);
+  assert.equal(s.reviews.length, 1);
+
+  // Re-importing the exact updated card counts as unchanged
+  const reimport = planImportUpdates(
+    s.notes,
+    [
+      {
+        kind: "basic",
+        front: "achsenseit!",
+        back: "Verbeterde uitleg",
+        tags: ["hoofdstuk::H1", "niveau::1"],
+        hint: "Denk aan Jaspers",
+      },
+    ],
+    { updateExisting: true },
+  );
+  assert.equal(reimport.unchanged, 1);
+  assert.equal(reimport.update.length, 0);
+  assert.equal(reimport.add.length, 0);
+
+  // With updateExisting: false, changed card is added instead
+  const noUpdate = planImportUpdates(
+    [existing],
+    [
+      {
+        kind: "basic",
+        front: "Achsenseit",
+        back: "Andere tekst",
+        tags: ["hoofdstuk::H1"],
+      },
+    ],
+    { updateExisting: false },
+  );
+  assert.equal(noUpdate.update.length, 0);
+  assert.equal(noUpdate.add.length, 1);
+});
+
+test("planImportUpdates does not blindly overwrite ambiguous duplicate fronts", () => {
+  const existing = [
+    { id: "1", kind: "basic", front: "Bank", back: "Zitmeubel", tags: [] },
+    { id: "2", kind: "basic", front: "Bank", back: "Geldinstelling", tags: [] },
+  ];
+  const incoming = [
+    { kind: "basic", front: "Bank", back: "Rivieroever", tags: [] },
+  ];
+  const plan = planImportUpdates(existing, incoming, { updateExisting: true });
+  assert.equal(plan.update.length, 0);
+  assert.equal(plan.add.length, 1);
+  assert.equal(plan.ambiguous, 1);
 });

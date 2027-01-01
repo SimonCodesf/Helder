@@ -3,7 +3,7 @@ import {
   createEmptyCard,
   Rating,
   State,
-} from "../vendor/fsrs.mjs?v=3.1.68";
+} from "../vendor/fsrs.mjs?v=3.1.69";
 export { Rating, State };
 export function serializeSchedule(card) {
   return {

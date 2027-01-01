@@ -1,4 +1,4 @@
-import { clone } from "./utils.js?v=3.1.68";
+import { clone } from "./utils.js?v=3.1.69";
 // Atomic snapshot persistence. IndexedDB also works offline and avoids localStorage's small quota.
 const DB_NAME = "helder-v1";
 let dbPromise;

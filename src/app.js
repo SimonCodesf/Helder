@@ -11,16 +11,16 @@ import {
   shuffle,
   downloadText,
   safeURL,
-} from "./utils.js?v=3.1.68";
-import { icon } from "./icons.js?v=3.1.68";
-import { markdown } from "./markdown.js?v=3.1.68";
+} from "./utils.js?v=3.1.69";
+import { icon } from "./icons.js?v=3.1.69";
+import { markdown } from "./markdown.js?v=3.1.69";
 import {
   parseImport,
   validateNote,
   toMarkdown,
   toTSV,
-  noteImportKey,
-} from "./parser.js?v=3.1.68";
+  planImportUpdates,
+} from "./parser.js?v=3.1.69";
 import {
   emptyCollection,
   validateCollection,
@@ -49,26 +49,26 @@ import {
   isAvailable,
   faces,
   burySiblings,
-} from "./model.js?v=3.1.68";
+} from "./model.js?v=3.1.69";
 import {
   loadCollection,
   saveCollection,
   requestPersistentStorage,
   getDeviceValue,
   setDeviceValue,
-} from "./storage.js?v=3.1.68";
+} from "./storage.js?v=3.1.69";
 import {
   previewRatings,
   scheduleRating,
   schedulePartial,
   State,
-} from "./scheduler.js?v=3.1.68";
+} from "./scheduler.js?v=3.1.69";
 import {
   createSession,
   currentCardId,
   advanceSession,
-} from "./study.js?v=3.1.68";
-import { guideView } from "./guide.js?v=3.1.68";
+} from "./study.js?v=3.1.69";
+import { guideView } from "./guide.js?v=3.1.69";
 import {
   prepareStep,
   startExploration,
@@ -79,27 +79,27 @@ import {
   beginRecall,
   recognitionOptions,
   shouldApply,
-} from "./learning.js?v=3.1.68";
+} from "./learning.js?v=3.1.69";
 import {
   chapterLabel,
   levelLabel,
   labelMap,
   labelText,
-} from "./curriculum.js?v=3.1.68";
-import { studyScreen } from "./study-ui.js?v=3.1.68";
-import { explorationScreen } from "./exploration-ui.js?v=3.1.68";
-import { emailView } from "./email-ui.js?v=3.1.68";
-import { setupSwipe } from "./swipe.js?v=3.1.68";
-import { CloudConnection } from "./cloud.js?v=3.1.68";
-import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.68";
-import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.68";
+} from "./curriculum.js?v=3.1.69";
+import { studyScreen } from "./study-ui.js?v=3.1.69";
+import { explorationScreen } from "./exploration-ui.js?v=3.1.69";
+import { emailView } from "./email-ui.js?v=3.1.69";
+import { setupSwipe } from "./swipe.js?v=3.1.69";
+import { CloudConnection } from "./cloud.js?v=3.1.69";
+import { cloudPanel, conflictBody } from "./cloud-ui.js?v=3.1.69";
+import { LocalChangedError, localFromCloud } from "./sync-core.js?v=3.1.69";
 import {
   setupInterface,
   syncInterface,
   closeNav,
   observeOfflineInstallation,
   offlineUpdateReady,
-} from "./interface.js?v=3.1.68";
+} from "./interface.js?v=3.1.69";
 import {
   routeURL,
   route,
@@ -110,7 +110,7 @@ import {
   getActionScope,
   emptyHTML,
   folderOptions as folderOptionsFor,
-} from "./app-helpers.js?v=3.1.68";
+} from "./app-helpers.js?v=3.1.69";
 import {
   sidebarHTML,
   todayView,
@@ -118,13 +118,13 @@ import {
   notesView,
   settingsView,
   notFoundView,
-} from "./views.js?v=3.1.68";
-import { noteFields, readNoteFields } from "./modals.js?v=3.1.68";
+} from "./views.js?v=3.1.69";
+import { noteFields, readNoteFields } from "./modals.js?v=3.1.69";
 import {
   persistSession,
   restoreSession,
   shouldLogRound,
-} from "./session-store.js?v=3.1.68";
+} from "./session-store.js?v=3.1.69";
 
 let cloud;
 let state,
@@ -580,6 +580,7 @@ function openBuilder({ setId = null, folderId = null } = {}) {
     description: existing?.description ?? "",
     importText: "",
     format: "auto",
+    updateExisting: Boolean(existing),
     parsed: null,
   };
   renderBuilder();
@@ -589,6 +590,8 @@ function builderSync() {
   draft.title = $("#set-title")?.value ?? draft.title;
   draft.description = $("#set-description")?.value ?? draft.description;
   draft.folderId = $("#set-folder")?.value || null;
+  if ($("#import-update-existing"))
+    draft.updateExisting = $("#import-update-existing").checked;
   if ($("#import-text")) {
     draft.importText = $("#import-text").value;
     draft.format = $("#import-format").value;
@@ -597,7 +600,7 @@ function builderSync() {
 }
 function renderBuilder() {
   const manual = draft.tab === "manual";
-  const body = `${!draft.setId ? `<div class="field"><label for="set-title">Naam van je set</label><input type="text" id="set-title" maxlength="200" placeholder="Bijvoorbeeld: Algemene filosofie" value="${e(draft.title)}"></div><details class="editor-extras set-options" ${draft.folderId || draft.description ? "open" : ""}><summary>${icon("folder")}<span>Map & beschrijving</span>${icon("down")}</summary><div class="form-row"><div class="field"><label for="set-folder">Map</label><select id="set-folder">${folderOptions(draft.folderId)}</select></div><div class="field"><label for="set-description">Korte beschrijving</label><input type="text" id="set-description" value="${e(draft.description)}" maxlength="500"></div></div></details>` : ""}<div class="tabs" role="tablist" aria-label="Kaarten invoeren"><button class="tab ${manual ? "active" : ""}" role="tab" aria-selected="${manual}" data-action="builder-tab" data-tab="manual">Handmatig</button><button class="tab ${manual ? "" : "active"}" role="tab" aria-selected="${!manual}" data-action="builder-tab" data-tab="import">Markdown / import</button></div>${manual ? `${noteFields(draft.pending)}<div class="actions">${button("Voeg kaart toe", "draft-add", "soft", "", "plus")}${button("Voorbeeld", "note-preview", "ghost", "", "book")}</div><div id="note-preview"></div><ul class="draft-list">${draft.notes.map((n, i) => `<li><span>${i + 1}. ${e(stripImages(n.front))}</span><button class="icon-button" data-action="draft-remove" data-index="${i}" aria-label="Conceptkaart verwijderen">${icon("close")}</button></li>`).join("")}</ul>` : `<div class="form-row"><div class="field"><label for="import-format">Formaat</label><select id="import-format"><option value="auto" ${draft.format === "auto" ? "selected" : ""}>Automatisch herkennen</option><option value="markdown" ${draft.format === "markdown" ? "selected" : ""}>Markdown</option><option value="tsv" ${draft.format === "tsv" ? "selected" : ""}>TSV / Quizlet (tab)</option><option value="csv" ${draft.format === "csv" ? "selected" : ""}>CSV (komma)</option></select></div><div class="field"><label for="import-file">Of open een bestand</label><input class="input" type="file" id="import-file" accept=".md,.txt,.tsv,.csv,text/plain,text/markdown,text/csv"></div></div><div class="field"><label for="import-text">Plak je kaarten</label><textarea id="import-text" class="code-input" placeholder="# Mijn set&#10;&#10;## Wat is kennis?&#10;Een goed onderbouwde overtuiging.&#10;&#10;---&#10;&#10;## Volgende vraag&#10;Het antwoord.">${e(draft.importText)}</textarea><span class="help">Markdown: ## Vraag gevolgd door het antwoord. TSV: term [tab] definitie. <a href="#" data-action="import-example">Vul een voorbeeld in</a>.</span></div><div id="import-preview"></div>`}`;
+  const body = `${!draft.setId ? `<div class="field"><label for="set-title">Naam van je set</label><input type="text" id="set-title" maxlength="200" placeholder="Bijvoorbeeld: Algemene filosofie" value="${e(draft.title)}"></div><details class="editor-extras set-options" ${draft.folderId || draft.description ? "open" : ""}><summary>${icon("folder")}<span>Map & beschrijving</span>${icon("down")}</summary><div class="form-row"><div class="field"><label for="set-folder">Map</label><select id="set-folder">${folderOptions(draft.folderId)}</select></div><div class="field"><label for="set-description">Korte beschrijving</label><input type="text" id="set-description" value="${e(draft.description)}" maxlength="500"></div></div></details>` : ""}<div class="tabs" role="tablist" aria-label="Kaarten invoeren"><button class="tab ${manual ? "active" : ""}" role="tab" aria-selected="${manual}" data-action="builder-tab" data-tab="manual">Handmatig</button><button class="tab ${manual ? "" : "active"}" role="tab" aria-selected="${!manual}" data-action="builder-tab" data-tab="import">Markdown / import</button></div>${manual ? `${noteFields(draft.pending)}<div class="actions">${button("Voeg kaart toe", "draft-add", "soft", "", "plus")}${button("Voorbeeld", "note-preview", "ghost", "", "book")}</div><div id="note-preview"></div><ul class="draft-list">${draft.notes.map((n, i) => `<li><span>${i + 1}. ${e(stripImages(n.front))}</span><button class="icon-button" data-action="draft-remove" data-index="${i}" aria-label="Conceptkaart verwijderen">${icon("close")}</button></li>`).join("")}</ul>` : `<div class="form-row"><div class="field"><label for="import-format">Formaat</label><select id="import-format"><option value="auto" ${draft.format === "auto" ? "selected" : ""}>Automatisch herkennen</option><option value="markdown" ${draft.format === "markdown" ? "selected" : ""}>Markdown</option><option value="tsv" ${draft.format === "tsv" ? "selected" : ""}>TSV / Quizlet (tab)</option><option value="csv" ${draft.format === "csv" ? "selected" : ""}>CSV (komma)</option></select></div><div class="field"><label for="import-file">Of open een bestand</label><input class="input" type="file" id="import-file" accept=".md,.txt,.tsv,.csv,text/plain,text/markdown,text/csv"></div></div>${draft.setId ? `<div class="check-field"><input type="checkbox" id="import-update-existing" ${draft.updateExisting !== false ? "checked" : ""}><label for="import-update-existing">Bestaande kaarten bijwerken<div class="help">Kaarten met dezelfde vraag worden bijgewerkt; je planning, voortgang en sterren blijven bewaard.</div></label></div>` : ""}<div class="field"><label for="import-text">Plak je kaarten</label><textarea id="import-text" class="code-input" placeholder="# Mijn set&#10;&#10;## Wat is kennis?&#10;Een goed onderbouwde overtuiging.&#10;&#10;---&#10;&#10;## Volgende vraag&#10;Het antwoord.">${e(draft.importText)}</textarea><span class="help">Markdown: ## Vraag gevolgd door het antwoord. TSV: term [tab] definitie. <a href="#" data-action="import-example">Vul een voorbeeld in</a>.</span></div><div id="import-preview"></div>`}`;
   openModal(
     draft.setId ? "Kaarten toevoegen" : "Een nieuwe set",
     draft.setId ? `Toevoegen aan ${draft.title}` : "Eén helder idee per kaart.",
@@ -628,7 +631,27 @@ function updateImportPreview() {
       if ($("#set-title")) $("#set-title").value = draft.title;
     }
     const p = draft.parsed;
-    box.innerHTML = `<div class="preview-box"><strong>${countLabel(p.notes.length, "kaart", "kaarten")} gevonden</strong>${p.duplicates ? `<p class="small muted">${p.duplicates} exacte duplicaten in de import overgeslagen.</p>` : ""}${p.folderPath ? `<p class="small muted">Markdown-map: ${e(p.folderPath)}. Wordt gebruikt als hierboven geen map gekozen is.</p>` : ""}${p.notes
+    const plan = draft.setId
+      ? planImportUpdates(
+          state.notes.filter((n) => n.setId === draft.setId),
+          p.notes,
+          { updateExisting: draft.updateExisting !== false },
+        )
+      : null;
+    const sameTitleSet =
+      !draft.setId && draft.title
+        ? state.sets.find(
+            (s) => s.title.toLowerCase() === draft.title.trim().toLowerCase(),
+          )
+        : null;
+    const summaryParts = plan
+      ? [
+          plan.add.length ? `${plan.add.length} nieuw` : "",
+          plan.update.length ? `${plan.update.length} bijwerken` : "",
+          plan.unchanged ? `${plan.unchanged} ongewijzigd` : "",
+        ].filter(Boolean)
+      : [];
+    box.innerHTML = `<div class="preview-box"><strong>${countLabel(p.notes.length, "kaart", "kaarten")} gevonden</strong>${summaryParts.length ? `<p class="small muted">${summaryParts.join(" · ")}${plan.update.length ? " (planning blijft bewaard)" : ""}.</p>` : ""}${plan?.ambiguous ? `<p class="small muted">${plan.ambiguous} kaarten met dubbele vraagnaam worden als nieuw toegevoegd om vergissingen te voorkomen.</p>` : ""}${sameTitleSet ? `<p class="small muted">Tip: de set ‘${e(sameTitleSet.title)}’ bestaat al. Open die set → Kaarten toevoegen om bestaande kaarten bij te werken met behoud van je voortgang.</p>` : ""}${p.duplicates ? `<p class="small muted">${p.duplicates} exacte duplicaten in de import overgeslagen.</p>` : ""}${p.folderPath ? `<p class="small muted">Markdown-map: ${e(p.folderPath)}. Wordt gebruikt als hierboven geen map gekozen is.</p>` : ""}${p.notes
       .slice(0, 3)
       .map(
         (n) =>
@@ -637,8 +660,9 @@ function updateImportPreview() {
       .join(
         "",
       )}${p.notes.length > 3 ? `<p class="small muted">En ${p.notes.length - 3} andere kaarten.</p>` : ""}</div>`;
-    $("#builder-status").textContent =
-      `${countLabel(p.notes.length, "kaart", "kaarten")} klaar voor import`;
+    $("#builder-status").textContent = summaryParts.length
+      ? summaryParts.join(" · ")
+      : `${countLabel(p.notes.length, "kaart", "kaarten")} klaar voor import`;
   } catch (error) {
     draft.parsed = null;
     box.innerHTML = `<p class="inline-error" id="import-error" role="status">${e(error.message)}</p>`;
@@ -667,8 +691,9 @@ async function saveBuilder() {
     throw new Error("Geef je set eerst een naam.");
   if (!notes.length) throw new Error("Voeg minstens één kaart toe.");
   let targetId,
-    count = 0,
-    skipped = 0;
+    added = 0,
+    updated = 0,
+    unchanged = 0;
   await mutate(
     (next) => {
       const parsed =
@@ -687,19 +712,20 @@ async function saveBuilder() {
           });
       if (!set) throw new Error("De set bestaat niet meer.");
       targetId = set.id;
-      const seen = new Set(
-        next.notes.filter((n) => n.setId === set.id).map(noteImportKey),
-      );
-      for (const note of notes) {
-        const key = noteImportKey(note);
-        if (seen.has(key)) {
-          skipped++;
-          continue;
-        }
-        seen.add(key);
+      const existing = next.notes.filter((n) => n.setId === set.id);
+      const plan = planImportUpdates(existing, notes, {
+        updateExisting:
+          d.tab === "import" && Boolean(d.setId) && d.updateExisting !== false,
+      });
+      for (const note of plan.add) {
         upsertNote(next, set.id, note);
-        count++;
+        added++;
       }
+      for (const { target, note } of plan.update) {
+        upsertNote(next, set.id, note, target.id);
+        updated++;
+      }
+      unchanged = plan.unchanged;
     },
     { render: false },
   );
@@ -707,9 +733,12 @@ async function saveBuilder() {
   draft = null;
   location.hash = routeURL("set", targetId);
   renderApp();
-  toast(
-    `${countLabel(count, "kaart", "kaarten")} toegevoegd${skipped ? `; ${skipped} exacte duplicaten overgeslagen` : ""}.`,
-  );
+  const parts = [
+    added ? `${countLabel(added, "kaart", "kaarten")} toegevoegd` : "",
+    updated ? `${updated} bijgewerkt (voortgang bewaard)` : "",
+    unchanged ? `${unchanged} ongewijzigd` : "",
+  ].filter(Boolean);
+  toast(parts.length ? `${parts.join(", ")}.` : "Niets te wijzigen.");
 }
 function openNoteEditor(id) {
   const note = state.notes.find((n) => n.id === id);
@@ -1955,7 +1984,8 @@ document.addEventListener("change", async (event) => {
       ui.page = 0;
       renderApp();
     }
-    if (el.id === "import-format") updateImportPreview();
+    if (el.id === "import-format" || el.id === "import-update-existing")
+      updateImportPreview();
     if (el.id === "import-file" && draft?.type === "builder") {
       const file = el.files?.[0];
       if (!file) return;
@@ -2118,7 +2148,7 @@ async function boot() {
     state = saved ? validateCollection(saved) : emptyCollection();
     if (!saved) {
       try {
-        const response = await fetch("./data/starter.json?v=3.1.68");
+        const response = await fetch("./data/starter.json?v=3.1.69");
         if (!response.ok) throw new Error("Starterbestand ontbreekt.");
         const starters = await response.json();
         for (const data of starters) {

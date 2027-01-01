@@ -1,5 +1,5 @@
-import { normalize } from "./utils.js?v=3.1.68";
-import { validateLearning } from "./learning.js?v=3.1.68";
+import { normalize } from "./utils.js?v=3.1.69";
+import { validateLearning } from "./learning.js?v=3.1.69";
 export class ImportError extends Error {
   constructor(message) {
     super(message);
@@ -383,4 +383,46 @@ export function noteImportKey(n) {
     n.source ?? "",
     n.learning ?? null,
   ]);
+}
+export function noteMatchKey(n) {
+  return JSON.stringify([n.kind, normalize(n.front)]);
+}
+// Classify imported notes against existing notes in the target set:
+// - Exact match (noteImportKey) -> unchanged (skip)
+// - Unique match on [kind, normalized front] -> update (preserving FSRS progress)
+// - Ambiguous homonym (2+ existing with same front) -> treat as add unless exact match
+export function planImportUpdates(
+  existingNotes,
+  incomingNotes,
+  { updateExisting = true } = {},
+) {
+  const exactKeys = new Set(existingNotes.map(noteImportKey));
+  const byMatch = new Map();
+  for (const n of existingNotes) {
+    const k = noteMatchKey(n);
+    const list = byMatch.get(k);
+    if (list) list.push(n);
+    else byMatch.set(k, [n]);
+  }
+  const plan = { add: [], update: [], unchanged: 0, ambiguous: 0 };
+  for (const note of incomingNotes) {
+    const exact = noteImportKey(note);
+    if (exactKeys.has(exact)) {
+      plan.unchanged++;
+      continue;
+    }
+    if (updateExisting) {
+      const matches = byMatch.get(noteMatchKey(note)) ?? [];
+      if (matches.length === 1) {
+        const target = matches[0];
+        plan.update.push({ target, note });
+        exactKeys.add(exact);
+        continue;
+      }
+      if (matches.length > 1) plan.ambiguous++;
+    }
+    plan.add.push(note);
+    exactKeys.add(exact);
+  }
+  return plan;
 }
